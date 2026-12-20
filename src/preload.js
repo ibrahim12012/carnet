@@ -74,6 +74,18 @@ contextBridge.exposeInMainWorld('api', {
   journalFact: (o) => ipcRenderer.invoke('journal-fact', o),
   journalCheck: (o) => ipcRenderer.invoke('journal-check', o),
   memoryBuild: (o) => ipcRenderer.invoke('memory-build', o),
+  // Chat: send a request ({ text, view: the page open }), answer a question (OK or not), stop, undo a request, restore
+  // points, start a new conversation.
+  chatState: () => ipcRenderer.invoke('chat-state'),
+  chatSend: (o) => ipcRenderer.invoke('chat-send', o),
+  chatApprove: (o) => ipcRenderer.invoke('chat-approve', o),
+  chatStop: () => ipcRenderer.invoke('chat-stop'),
+  chatUndo: (o) => ipcRenderer.invoke('chat-undo', o),
+  chatPoints: () => ipcRenderer.invoke('chat-points'),
+  chatRestore: (o) => ipcRenderer.invoke('chat-restore', o),
+  chatNew: () => ipcRenderer.invoke('chat-new'),
+  onChatUpdate: (cb) => ipcRenderer.on('chat-update', (_e, s) => cb(s)),
+  onChatNav: (cb) => ipcRenderer.on('chat-nav', (_e, v) => cb(v)),
   journalOpen: (what) => ipcRenderer.invoke('journal-open', what),
   whisperInstall: (model) => ipcRenderer.invoke('whisper-install', model),
   onWhisperInstallProgress: (cb) => ipcRenderer.on('whisper-install-progress', (_e, p) => cb(p)),

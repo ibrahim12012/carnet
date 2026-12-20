@@ -7,6 +7,7 @@ const render = require('./render');
 const whisper = require('./whisper');
 const journal = require('./journal');
 const memory = require('./memory');
+const chat = require('./chat');
 const i18n = require('./i18n');
 const { t, tn } = i18n;
 
@@ -372,7 +373,8 @@ const fileSize = (f) => { try { return fs.statSync(f).size; } catch (_) { return
 const journalVideoFiles = () => (journalDir() ? data.entries.map((e) => ({ name: e.file, file: path.join(journalDir(), e.file) })).filter((x) => fs.existsSync(x.file)) : []);
 const keptRecordingFiles = () => recs().filter((r) => r.status !== 'used').map((r) => [r.file, ...(r.file ? [] : partsOf(r))]).flat().filter((f) => f && fs.existsSync(f)).map((f) => ({ name: path.basename(f), file: f }));
 function dataJson() {
-  return JSON.stringify({ app: 'Carnet', format: 1, exportedAt: new Date().toISOString(), settings: safeSettings(), instructions: instructionsText(), journal: data, enregistrements: recs() }, null, 1);
+  const chatLog = chatEngine.state().requests.map((r) => ({ at: new Date(r.at).toISOString(), asked: r.text, answer: r.reply || r.error || '', done: (r.steps || []).filter((s) => s.status === 'done').map((s) => s.say).filter(Boolean), undone: !!r.undone }));
+  return JSON.stringify({ app: 'Carnet', format: 1, exportedAt: new Date().toISOString(), settings: safeSettings(), instructions: instructionsText(), journal: data, chat: chatLog, enregistrements: recs() }, null, 1);
 }
 ipcMain.handle('data-export-info', () => {
   const v = journalVideoFiles(), r = keptRecordingFiles();
@@ -1158,12 +1160,13 @@ const geminiPaused = () => !!geminiPause && Date.now() < geminiPause.until;
 // with a free key (free keys are the first to be refused when Gemini is busy), 4 minutes otherwise. If Gemini
 // still refuses, analyses pause and resume on their own: 10 minutes later (5 with a paid key), at the time Gemini
 // gives, or after the daily reset.
-async function callGemini(system, prompt, schema, audio, temperature) {
+// quick: someone waits for the answer (the chat): a minute of retries at most.
+async function geminiCall(call, { quick = false } = {}) {
   const free = keyTier() === 'free';
   try {
     return await gemini.withRetry(async () => {
       try {
-        const r = await gemini.generateJson(fetchFn, { key: getKey(), model: settings.geminiModel, system, prompt, schema, audio, temperature });
+        const r = await call();
         countCall();
         return r;
       } catch (err) {
@@ -1174,8 +1177,8 @@ async function callGemini(system, prompt, schema, audio, temperature) {
       } finally { geminiWait = null; }
     }, {
       // Waits of 4, 8, 16, 32 s, then one a minute: 24 tries fill the 20 minutes, 8 tries the 4 minutes.
-      budgetMs: (free ? 20 : 4) * 60e3,
-      maxAttempts: free ? 24 : 8,
+      budgetMs: quick ? 60e3 : (free ? 20 : 4) * 60e3,
+      maxAttempts: quick ? 4 : free ? 24 : 8,
       onWait: ({ attempt, wait, kind }) => { geminiWait = { until: Date.now() + wait, attempt, kind }; pushState(); },
     });
   } catch (err) {
@@ -1185,6 +1188,8 @@ async function callGemini(system, prompt, schema, audio, temperature) {
     throw err;
   } finally { geminiWait = null; pushState(); }
 }
+const callGemini = (system, prompt, schema, audio, temperature, opts) =>
+  geminiCall(() => gemini.generateJson(fetchFn, { key: getKey(), model: settings.geminiModel, system, prompt, schema, audio, temperature }), opts);
 // Failures that resolve on their own: the video is not marked as failed, it is analysed when Gemini answers again.
 const waitable = (err) => !!err && (err.transient || err.kind === 'daily' || err.kind === 'quota');
 
@@ -1257,6 +1262,24 @@ function memoryStatus() {
     error: memError,
     waitUntil: memWaitUntil > Date.now() ? memWaitUntil : 0,
   };
+}
+// Similarity of each item of the journal with a text (search memory), or null when it is not ready.
+async function searchScores(text) {
+  if (!getKey() || !String(text || '').trim() || !memoryReady()) return null;
+  const q = await gemini.embed(fetchFn, { key: getKey(), texts: [String(text).slice(0, 6000)], task: 'RETRIEVAL_QUERY' });
+  return memory.scores(memIndex(), q);
+}
+// What to send about the journal to analyse a video again from the chat (as analyseNext, without its display).
+async function planFor(e) {
+  const plan0 = journal.defaultPlan(data, e);
+  let plan = plan0;
+  if (plan0.mode === 'recent' && memoryReady()) {
+    try {
+      const q = await gemini.embed(fetchFn, { key: getKey(), texts: journal.queryChunks(e), task: 'RETRIEVAL_QUERY' });
+      plan = journal.searchPlan(data, e, { scores: memory.scores(memIndex(), q) });
+    } catch (err) { memError = String(err.message || err).slice(0, 300); }
+  }
+  return { plan, context: journal.planSummary(data, plan) };
 }
 // What to send about the journal for this video: everything when it fits, otherwise the search (the video must be
 // transcribed), otherwise the most recent.
@@ -1483,6 +1506,7 @@ ipcMain.handle('journal-choose-dir', async () => {
   saveSettings({ journalDir: r.filePaths[0] });
   loadJournal();
   persist();
+  chatEngine.reload();
   work();
   return state();
 });
@@ -1637,14 +1661,7 @@ async function whenIdle(e, ms = 120e3) {
   try { const t0 = Date.now(); while (analysing && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 300)); }
   finally { fixQueued--; }
 }
-function addClarification(e, texte) {
-  const txt = String(texte || '').trim().slice(0, 2000);
-  if (!txt) return null;
-  data.precisions = data.precisions || [];
-  const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), texte: txt, portee: 'video', entry: e.id, at: Date.now(), appliquee: false };
-  data.precisions.push(p);
-  return p;
-}
+const addClarification = (e, texte) => journal.addClarification(data, e, texte);
 // Adds a clarification to a video and corrects it now when possible (otherwise it waits on the video, and is used if
 // the video is analysed again). Without text: applies what waits.
 ipcMain.handle('journal-clarify', async (_e, { entry, texte }) => {
@@ -1769,7 +1786,7 @@ let progressJob = null;
 ipcMain.handle('journal-progress', async (_e, a = {}) => {
   assertWritable();
   if (a.action === 'lookback-open') { journal.lookbackOpen(data); persist(); return state(); }
-  if (a.action === 'lookback-questions' || a.action === 'report' || a.action === 'backfill') return progressCall(a);
+  if (['lookback-questions', 'report', 'backfill', 'stories', 'find-links'].includes(a.action)) return progressCall(a);
   journal.progressEdit(data, a);
   persist();
   return state();
@@ -1778,13 +1795,37 @@ async function progressCall(a) {
   if (analysing || !getKey()) throw new Error(t('An analysis is already running, try again in a moment.'));
   if (gemini.usage(settings).left <= 0) throw new Error(t('No Gemini calls left today.'));
   if (!data.entries.some(journal.hasIdeas)) throw new Error(t('No analysed video yet.'));
+  // Stories: the steps forward asked for (or those of a video, or all those without a story), several videos per call.
+  let batches = null;
+  if (a.action === 'stories') {
+    const ids = Array.isArray(a.ids) ? a.ids : a.entry ? journal.progressOf(data).items.filter((x) => x.now && x.now.entry === a.entry).map((x) => x.id) : null;
+    batches = journal.storyBatches(data, journal.storyCandidates(data, ids));
+    if (!batches.length) throw new Error(t('No step forward said in a transcribed video is waiting for its story.'));
+    if (batches.length > gemini.usage(settings).left) throw new Error(t('Not enough Gemini calls left today: {n} needed.', { n: batches.length }));
+  }
+  const step = a.action === 'find-links' ? journal.progressOf(data).items.find((x) => x.id === a.id) : null;
+  if (a.action === 'find-links' && !step) throw new Error(t('This step forward no longer exists.'));
   analysing = true;
-  progressJob = a.action === 'report' ? 'report' : a.action === 'backfill' ? 'backfill' : 'lookback';
-  jobs.progress = { step: { report: 'Comparing then and now', backfill: 'Looking for steps forward in your videos', lookback: 'Preparing the look-back' }[progressJob], pct: 0 };
+  progressJob = { report: 'report', backfill: 'backfill', stories: 'stories', 'find-links': 'links' }[a.action] || 'lookback';
+  jobs.progress = { step: { report: 'Comparing then and now', backfill: 'Looking for steps forward in your videos', lookback: 'Preparing the look-back', stories: 'Writing the stories', links: 'Looking for where it applies' }[progressJob], pct: 0 };
   pushState();
-  let added = null;
+  let added = null, extra = {};
   try {
-    if (a.action === 'backfill') {
+    if (a.action === 'stories') {
+      let n = 0;
+      for (const [k, b] of batches.entries()) {
+        jobs.progress = { ...jobs.progress, pct: k / batches.length };
+        pushState();
+        const r = await callGemini(systemPrompt(), journal.storiesPrompt(data, b), gemini.STORIES_SCHEMA);
+        n += journal.applyStories(data, r, b.flatMap((g) => g.items.map((x) => x.id)));
+        persist();
+      }
+      extra = { storiesWritten: n };
+    } else if (a.action === 'find-links') {
+      const scores = await searchScores([step.situation, step.text, step.story].filter(Boolean).join('\n')).catch(() => null);
+      const r = await callGemini(systemPrompt(), journal.stepLinksPrompt(data, step, journal.stepLinkVideos(data, scores)), gemini.STEP_LINKS_SCHEMA);
+      extra = { linksFound: journal.applyStepLinks(data, step, r).added };
+    } else if (a.action === 'backfill') {
       const r = await callGemini(systemPrompt(), journal.backfillPrompt(data), gemini.BACKFILL_SCHEMA);
       added = journal.applyBackfill(data, r);
     } else if (a.action === 'report') {
@@ -1808,7 +1849,7 @@ async function progressCall(a) {
     persist();
     setTimeout(work, 100);
   }
-  return added === null ? state() : { ...state(), backfillAdded: added };
+  return added === null ? { ...state(), ...extra } : { ...state(), backfillAdded: added };
 }
 
 // ---------- Progress reel ----------
@@ -1868,6 +1909,47 @@ ipcMain.handle('progress-reel', async (_e, { months = 0 } = {}) => {
     exportJob = null;
   }
 });
+
+// ---------- Chat ----------
+// The person asks, Gemini acts through the tools (tools.js); restore points, undo and the person's OK (chat.js).
+// The whole journal can go back to a restore point: data is replaced, the videos added since stay (chat.js, changes.js).
+function replaceData(next) {
+  data = next;
+  Object.defineProperty(data, 'broken', { value: null, writable: true, enumerable: false });
+  Object.defineProperty(data, 'restoredFrom', { value: null, writable: true, enumerable: false });
+  saveError = null;
+  persist();
+  tidyJournalFolder();
+  setTimeout(work, 100);
+}
+const chatEngine = chat.create({
+  data: () => data,
+  dir: () => journalDir(),
+  persist: () => persist(),
+  afterChange: () => { tidyJournalFolder(); setTimeout(work, 100); },
+  assertWritable,
+  replaceData,
+  usage: () => gemini.usage(settings),
+  hasKey: () => !!getKey(),
+  model: () => settings.geminiModel || gemini.DEFAULT_MODEL,
+  instructions: () => instructionsText(),
+  memoryReady: () => memoryReady(),
+  chatCall: (body) => geminiCall(() => gemini.chat(fetchFn, { key: getKey(), model: settings.geminiModel, ...body }), { quick: true }),
+  callGemini: (prompt, schema, o = {}) => callGemini(systemPrompt(), prompt, schema, null, o.temperature, { quick: true }),
+  searchScores,
+  planFor,
+  busy: (id) => !!jobs[id],
+  nav: (v) => { if (win && !win.isDestroyed()) send('chat-nav', v); },
+  push: (s) => send('chat-update', s),
+});
+ipcMain.handle('chat-state', () => chatEngine.state());
+ipcMain.handle('chat-send', (_e, { text, view } = {}) => { chatEngine.send(text, view); return chatEngine.state(); });
+ipcMain.handle('chat-approve', (_e, { step, ok } = {}) => { chatEngine.approve(step, !!ok); return chatEngine.state(); });
+ipcMain.handle('chat-stop', () => { chatEngine.stop(); return chatEngine.state(); });
+ipcMain.handle('chat-undo', (_e, { id } = {}) => ({ result: chatEngine.undo(id), state: chatEngine.state() }));
+ipcMain.handle('chat-points', () => chatEngine.points());
+ipcMain.handle('chat-restore', (_e, { id } = {}) => ({ result: chatEngine.restore(id), state: chatEngine.state() }));
+ipcMain.handle('chat-new', () => { chatEngine.newConversation(); return chatEngine.state(); });
 
 // ---------- Daily reminder ----------
 // Optional: once a day at the chosen time, a notification with what there is to check (realizations, things left

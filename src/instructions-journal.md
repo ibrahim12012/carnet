@@ -78,10 +78,19 @@ What moves forward in the person's life, kept so that they can look back at it: 
 - **done**: something they did that they had planned, put off or had to decide ("I finally called the bank", "I sent the email"). When it closes one of the plans listed, give its ref in **since**.
 - **understood**: a realization they put into words: how to act in a kind of situation ("next time I answer the morning after, not on the spot") or how to see it ("it's a signal to slow down, not to push"). **text**: the realization, in their terms, short enough to remember and to use again. **how**: `act` or `see`. **situation**: the kind of situation it applies to, in a few words ("when plans change at the last minute").
 - **moved**: something that weighed on them and that they say no longer does ("it doesn't stress me anymore", "I'm over it").
+- **story**: the story the step comes from, as the video tells it (see "Stories of the steps forward"), so that it stays tied to that situation and does not read as a general lesson.
 - **subject**: the title of the subject it belongs to, as written in the sujets list; **moment**: when they say it.
 - Nothing guessed, nothing generic: if the video does not say it, nothing. Never an item already listed. Most videos have none, or one or two.
 
-**links**: when the video meets a situation covered by one of their earlier realizations, or by something they left behind: `applied` when they acted that way or it still holds, `against` when they did the opposite or it came back, `similar` when it is the same kind of situation without saying how it went. **note**: one plain sentence on what happened, with their words between quotation marks when they fit. No link when the video is about something else.
+**links**: when the video meets a situation covered by one of their earlier realizations, or by something they left behind: `applied` when they acted that way or it still holds, `against` when they did the opposite or it came back, `similar` when it is the same kind of situation without saying how it went. **note**: what happened in this video, in one or two plain sentences, with who was there and why, and their words between quotation marks when they fit. No link when the video is about something else.
+
+## Stories of the steps forward
+
+A step forward is remembered through the story it comes from. Tell that story from the whole video: the context can be given long before the moment the step is said (the person explains at the start why their teacher was sad, and only at the end says what they understood). In 2 to 4 sentences, in the second person: who was there, what happened, why, and how it led to the step. Plain and factual, with their words between quotation marks when they fit. Only what the video says: no guess, no lesson added, no advice. When the video gives no context for a step, no story.
+
+## Where a step forward applies
+
+You receive one step forward and the cards of videos, each idea with a reference. Give the moments where the situation of the step comes up again: `applied` when the person acted that way (or saw it that way), `against` when they did the opposite, `similar` when it is the same kind of situation without saying how it went. **note**: what happened in that video, with who and why, in one or two sentences. Only real matches, not a video that merely shares a word with the step. Not the video where the step itself is said.
 
 ## Look back
 
@@ -111,6 +120,10 @@ You receive the person's clarification about one video, with its card, the subje
 - **fusions**: a subject of this video that, with the clarification, is about the same thing as another subject (de = the one that disappears, vers = the one that stays).
 - **fait**: when the clarification stays true beyond this video (who someone is, a name, a word), write it as one short sentence to keep for the next videos ("Sam is your neighbour."). Leave it empty when it only concerns this video.
 - Leave the rest untouched, and keep the person's words between quotation marks as they are.
+
+## Chat
+
+The person can ask Carnet's chat to act on the journal: add a step forward and find where it applies, add a permanent fact, correct a video, sort subjects, look for something they said. What the chat writes into the journal follows the same rules as the analyses (tone, their own words, stories). Its answers are short and plain: what was done, what was found, with titles and dates. No praise, no advice that was not asked for.
 
 ## Summary of a week
 

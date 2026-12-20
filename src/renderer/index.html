@@ -15,6 +15,7 @@
       <div class="top-actions">
         <span class="j-chip hidden" id="jChip"></span>
         <button class="btn" id="btnJImport" title="Add videos you already made">Import</button>
+        <button class="btn" id="btnJChat" title="Ask Carnet to do things in your journal">Chat</button>
         <button class="btn" id="btnJSettings">Settings</button>
         <button class="btn record-cta" id="btnJNew" title="Record a new entry (N)"><span class="dot"></span>New entry</button>
       </div>
@@ -43,6 +44,22 @@
         </div>
       </aside>
       <main class="j-main" id="jMain"></main>
+      <!-- Chat: requests to Gemini, which acts on the journal through the tools (src/tools.js) -->
+      <aside class="chat-panel hidden" id="chatPanel">
+        <div class="chat-head">
+          <h2>Chat</h2>
+          <div class="spacer"></div>
+          <button class="link-btn" id="btnChatPoints" title="Full copies of the journal, made before each request that changes it">Restore points</button>
+          <button class="link-btn" id="btnChatNew" title="Gemini no longer reads the earlier requests">New conversation</button>
+          <button class="icon-btn chat-close" id="btnChatClose" title="Close">×</button>
+        </div>
+        <div class="chat-points hidden" id="chatPoints"></div>
+        <div class="chat-log" id="chatLog"></div>
+        <div class="chat-foot">
+          <textarea id="chatInput" rows="3" placeholder="Add a step forward and find where it applies, add a permanent fact, correct a video, find what you said about…" spellcheck="true"></textarea>
+          <div class="chat-foot-row"><span class="muted small" id="chatInfo"></span><div class="spacer"></div><button class="btn hidden" id="btnChatStop">Stop</button><button class="btn primary" id="btnChatSend">Send</button></div>
+        </div>
+      </aside>
     </div>
   </div>
 
@@ -424,7 +441,7 @@
   <div class="modal hidden" id="thenNowModal">
     <div class="dialog tn-dialog">
       <div class="dialog-head"><h2 id="tnTitle"></h2><button class="icon-btn" id="btnTnClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></button></div>
-      <p class="tn-text" id="tnText"></p>
+      <div class="tn-text" id="tnText"></div>
       <div class="tn-grid">
         <div class="tn-side"><div class="tn-label" id="tnThenLabel"></div><video id="tnThen" controls preload="metadata"></video><p class="tn-ctx" id="tnThenCtx"></p><button class="link-btn" id="tnThenOpen">Open the card of this video</button></div>
         <div class="tn-side now"><div class="tn-label" id="tnNowLabel"></div><video id="tnNow" controls preload="metadata"></video><p class="tn-ctx" id="tnNowCtx"></p><button class="link-btn" id="tnNowOpen">Open the card of this video</button></div>
@@ -454,5 +471,6 @@
   <script src="phonecam.js"></script>
   <script src="app.js"></script>
   <script src="journal-ui.js"></script>
+  <script src="chat-ui.js"></script>
 </body>
 </html>

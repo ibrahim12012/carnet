@@ -230,9 +230,10 @@ const SUBJECT_FIELDS = {
 
 // A step forward: done (a plan carried out), understood (how to act or how to see a kind of situation), moved
 // (something that no longer weighs on the person).
+// story: who, what happened and why, from the whole video, so that the step stays tied to that situation.
 const PROGRESS_ITEM = S('OBJECT', {
-  properties: { kind: S('STRING', { enum: ['done', 'understood', 'moved'] }), text: STR, how: S('STRING', { enum: ['act', 'see', 'none'] }), situation: STR, subject: STR, moment: STR, since: STR },
-  propertyOrdering: ['kind', 'text', 'how', 'situation', 'subject', 'moment', 'since'],
+  properties: { kind: S('STRING', { enum: ['done', 'understood', 'moved'] }), text: STR, how: S('STRING', { enum: ['act', 'see', 'none'] }), situation: STR, story: STR, subject: STR, moment: STR, since: STR },
+  propertyOrdering: ['kind', 'text', 'how', 'situation', 'story', 'subject', 'moment', 'since'],
   required: ['kind', 'text'],
 });
 
@@ -295,7 +296,7 @@ const VIDEO_FIX_SCHEMA = S('OBJECT', {
     fiche: S('OBJECT', { properties: { titre: STR, resume: STR, personnes: LIST, humeur: STR, a_faire: LIST, citation: STR, idees: S('ARRAY', { items: S('OBJECT', { properties: { ref: STR, texte: STR }, required: ['ref', 'texte'] }) }) } }),
     sujets: S('ARRAY', { items: S('OBJECT', { properties: { id: STR, titre: STR, evolution: STR, ou_j_en_suis: STR, a_trancher: LIST, pistes: LIST, conclusion: STR }, required: ['id'] }) }),
     profile: S('ARRAY', { items: S('OBJECT', { properties: { id: STR, text: STR }, required: ['id', 'text'] }) }),
-    progress: S('ARRAY', { items: S('OBJECT', { properties: { id: STR, text: STR, situation: STR }, required: ['id'] }) }),
+    progress: S('ARRAY', { items: S('OBJECT', { properties: { id: STR, text: STR, situation: STR, story: STR }, required: ['id'] }) }),
     fusions: S('ARRAY', { items: S('OBJECT', { properties: { de: STR, vers: STR }, required: ['de', 'vers'] }) }),
     fait: STR,
   },
@@ -348,4 +349,64 @@ const BACKFILL_SCHEMA = S('OBJECT', {
   required: ['progress'],
 });
 
-module.exports = { BACKFILL_SCHEMA, LOOKBACK_SCHEMA, REPORT_SCHEMA, SCALE, DEFAULT_MODEL, quotaDay, nextQuotaReset, usage, listModels, checkTier, classify, withRetry, generateJson, GeminiError, ENTRY_SCHEMA, ENTRY_AUDIO_SCHEMA, TRANSCRIPT_SCHEMA, REBUILD_SCHEMA, BILAN_SCHEMA, WEEK_SCHEMA, VIDEO_FIX_SCHEMA, REVIEW_SCHEMA, EMBED_MODEL, EMBED_DIMS, embed };
+// The stories of steps forward, written from the transcripts of their videos.
+const STORIES_SCHEMA = S('OBJECT', {
+  properties: { stories: S('ARRAY', { items: S('OBJECT', { properties: { id: STR, story: STR }, propertyOrdering: ['id', 'story'], required: ['id', 'story'] }) }) },
+  required: ['stories'],
+});
+// Where a step forward comes up again in the videos (each by the reference of an idea), and, for a step added by hand,
+// where it was said and where it started.
+const STEP_LINKS_SCHEMA = S('OBJECT', {
+  properties: {
+    links: S('ARRAY', { items: S('OBJECT', { properties: { at: STR, effect: S('STRING', { enum: ['applied', 'against', 'similar'] }), note: STR }, propertyOrdering: ['at', 'effect', 'note'], required: ['at', 'effect', 'note'] }) }),
+    said_at: STR,
+    started_at: STR,
+  },
+  propertyOrdering: ['links', 'said_at', 'started_at'],
+  required: ['links'],
+});
+
+// ---------- Chat: function calling ----------
+// The input schema of a tool (JSON Schema, as MCP tools have it) in the form Gemini reads for its parameters.
+function fromJsonSchema(s) {
+  if (!s || typeof s !== 'object') return undefined;
+  const out = {};
+  if (s.type) out.type = String(s.type).toUpperCase();
+  if (s.description) out.description = s.description;
+  if (Array.isArray(s.enum)) out.enum = s.enum.map(String);
+  if (s.items) out.items = fromJsonSchema(s.items);
+  if (s.properties) {
+    out.properties = {};
+    for (const [k, v] of Object.entries(s.properties)) out.properties[k] = fromJsonSchema(v);
+  }
+  if (Array.isArray(s.required) && s.required.length) out.required = s.required;
+  return out;
+}
+// One step of a conversation with tools. contents: the conversation so far, the turns of the model kept exactly as
+// Gemini returned them (they carry its thought signatures, which it checks). tools: [{ name, description, inputSchema }].
+// Returns the turn of the model: text, and/or the tools it wants to call (functionCall parts).
+async function chat(fetchFn, { key, model, system, contents, tools }) {
+  const declarations = tools.map((x) => {
+    const d = { name: x.name, description: x.description };
+    if (x.inputSchema && x.inputSchema.properties && Object.keys(x.inputSchema.properties).length) d.parameters = fromJsonSchema(x.inputSchema);
+    return d;
+  });
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents,
+    tools: [{ functionDeclarations: declarations }],
+    toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
+  };
+  const data = await request(fetchFn, key, `models/${encodeURIComponent(model || DEFAULT_MODEL)}:generateContent`, body);
+  const cand = data.candidates && data.candidates[0];
+  const parts = (cand && cand.content && cand.content.parts) || [];
+  if (!parts.length) {
+    const why = (data.promptFeedback && data.promptFeedback.blockReason) || (cand && cand.finishReason) || '';
+    if (/MALFORMED_FUNCTION_CALL/.test(why)) throw new GeminiError(t('Gemini wrote an action that Carnet could not read. Try again, maybe in other words.'));
+    throw new GeminiError(why ? t('Gemini blocked the answer ({why}).', { why }) : t('Empty answer from Gemini.'));
+  }
+  return { content: { role: 'model', parts }, finishReason: (cand && cand.finishReason) || '', usage: data.usageMetadata || null };
+}
+
+module.exports = { BACKFILL_SCHEMA, LOOKBACK_SCHEMA, REPORT_SCHEMA, SCALE, DEFAULT_MODEL, quotaDay, nextQuotaReset, usage, listModels, checkTier, classify, withRetry, generateJson, GeminiError, ENTRY_SCHEMA, ENTRY_AUDIO_SCHEMA, TRANSCRIPT_SCHEMA, REBUILD_SCHEMA, BILAN_SCHEMA, WEEK_SCHEMA, VIDEO_FIX_SCHEMA, REVIEW_SCHEMA, EMBED_MODEL, EMBED_DIMS, embed,
+  STORIES_SCHEMA, STEP_LINKS_SCHEMA, fromJsonSchema, chat };

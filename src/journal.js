@@ -127,15 +127,20 @@ function load(dir) {
       try { d = readJson(f); restoredFrom = f; break; } catch (_) {}
     }
   }
+  const data = fromRaw(d);
+  // Session fields, never written to the file.
+  Object.defineProperty(data, 'broken', { value: broken, writable: true, enumerable: false });
+  Object.defineProperty(data, 'restoredFrom', { value: restoredFrom ? path.relative(dir, restoredFrom) : null, writable: true, enumerable: false });
+  return data;
+}
+// The journal from what was read in a file (journal.json, a backup, a restore point).
+function fromRaw(d) {
   d = d || {};
   const data = { version: 3, entries: d.entries || [], sujets: d.sujets || [], bilans: d.bilans || [], semaines: d.semaines || {}, precisions: [], faits: [], checks: [], profile: normalizeProfile(d.profile), progress: normalizeProgress(d.progress), rebuild: !!d.rebuild };
   normalizeClarifications(data, d);
   for (const k of ['bilanDue', 'rebuildError', 'bilanError']) if (d[k] !== undefined) data[k] = d[k];
   // Journal from an earlier version (summaries by month): subjects are built from the cards.
   if ((d.version || 2) < 3 && data.entries.some(hasIdeas)) data.rebuild = true;
-  // Session fields, never written to the file.
-  Object.defineProperty(data, 'broken', { value: broken, writable: true, enumerable: false });
-  Object.defineProperty(data, 'restoredFrom', { value: restoredFrom ? path.relative(dir, restoredFrom) : null, writable: true, enumerable: false });
   return data;
 }
 function save(dir, data) {
@@ -176,7 +181,7 @@ const newItemId = (p) => p + Date.now().toString(36) + Math.random().toString(36
 
 // Fingerprints of earlier default versions: if the file in the folder was not edited by hand, it is replaced
 // by the new version.
-const OLD_DEFAULTS = new Set(['bfa70c3da595f649', 'cb1dcf98caa77f21', '9237d6def9833a09', '127db5553d54ed01', '4b2aeb37eb1d5e23', '38e8e2a3f2fbf8f9', '8e034a1ef6858dad', '946a8e342766e3b8', '77a6d80c2281e591', '3e81c7d69618009a', 'ca8d800f1918c567', '6ec0ef816b17fdc1']);
+const OLD_DEFAULTS = new Set(['bfa70c3da595f649', 'cb1dcf98caa77f21', '9237d6def9833a09', '127db5553d54ed01', '4b2aeb37eb1d5e23', '38e8e2a3f2fbf8f9', '8e034a1ef6858dad', '946a8e342766e3b8', '77a6d80c2281e591', '3e81c7d69618009a', 'ca8d800f1918c567', '6ec0ef816b17fdc1', '94a43c0d8b1adf43']);
 const fingerprint = (txt) => crypto.createHash('sha256').update(txt).digest('hex').slice(0, 16);
 
 // Copies the default instructions file into the journal folder if it is not there. The earlier French file name:
@@ -198,7 +203,7 @@ function ensureInstructions(dir, defaultFile) {
 // Sections that came with later versions, by version: instructions edited before a version keep their text and get
 // that version's sections added at each call (the file itself is not touched). A group already partly there (the
 // person removed a section on purpose) is left as it is.
-const NEW_SECTIONS = [['Tone', 'About the person', 'Strengths and weaknesses'], ['Progress', 'Look back', 'How far you\'ve come'], ['Differences with what the journal says', 'Correcting a video']];
+const NEW_SECTIONS = [['Tone', 'About the person', 'Strengths and weaknesses'], ['Progress', 'Look back', 'How far you\'ve come'], ['Differences with what the journal says', 'Correcting a video'], ['Stories of the steps forward', 'Where a step forward applies', 'Chat']];
 function withNewSections(txt, defaultTxt) {
   const re = (h, rest = '') => new RegExp(`^## ${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \t]*$${rest}`, 'm');
   const add = NEW_SECTIONS.filter((group) => !group.some((h) => re(h).test(txt)))
@@ -206,6 +211,15 @@ function withNewSections(txt, defaultTxt) {
   return add.length ? [txt.trimEnd(), ...add].join('\n\n') + '\n' : txt;
 }
 const readInstructions = (dir, defaultFile) => withNewSections(fs.readFileSync(ensureInstructions(dir, defaultFile), 'utf8'), fs.readFileSync(defaultFile, 'utf8'));
+// Some sections of the instructions, by their title (those missing are left out): what the chat needs to know.
+function instructionSections(txt, headings) {
+  const out = [];
+  for (const h of headings) {
+    const m = String(txt || '').match(new RegExp(`^## ${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \t]*$[\\s\\S]*?(?=^## |(?![\\s\\S]))`, 'm'));
+    if (m) out.push(m[0].trim());
+  }
+  return out.join('\n\n');
+}
 
 // Language of everything Gemini writes, added to the instructions at each call.
 function languageRule(code = i18n.lang) {
@@ -543,6 +557,8 @@ function normalizeProgress(p) {
   };
 }
 const progressOf = (data) => (data.progress = data.progress && Array.isArray(data.progress.items) ? data.progress : normalizeProgress(data.progress));
+const STORY_MAX = 900; // characters of the story of a step forward
+const TRACK_MAX = 60; // moments kept where a step forward came up again
 const momentOf = (e, t0) => (e ? { entry: e.id, t: Number.isFinite(t0) ? t0 : null, date: e.date } : null);
 const firstIdea = (stats, sid) => { const st = sid && stats.get(sid); const i = st && st.ideas[0]; return i ? momentOf(i.entry, i.t) : null; };
 const lastIdea = (stats, sid) => { const st = sid && stats.get(sid); const i = st && st.ideas[st.ideas.length - 1]; return i ? momentOf(i.entry, i.t) : null; };
@@ -619,6 +635,7 @@ function applyProgress(data, e, raw, plans) {
       id: newItemId('x'), kind, text,
       how: kind === 'understood' ? (x.how === 'see' ? 'see' : 'act') : '',
       situation: kind === 'understood' ? clean(x.situation, 200) : '',
+      story: clean(x.story, STORY_MAX),
       subject: sid, subjectTitle: s ? s.titre : plan ? plan.subjectTitle : '',
       then, now: momentOf(e, t0), date: e.date, at: Date.now(), source: 'video', status: 'active',
       plan: plan ? plan.ref : null, track: [], review: newReview(kind, e.date),
@@ -629,7 +646,7 @@ function applyProgress(data, e, raw, plans) {
     const it = P.items.find((x) => x.id === String(l.id || '').replace(/[[\]\s]/g, ''));
     if (!it || it.status !== 'active' || it.kind === 'done' || (it.now && it.now.entry === e.id)) continue;
     const effect = ['applied', 'against', 'similar'].includes(l.effect) ? l.effect : 'similar';
-    it.track = [...(it.track || []), { entry: e.id, date: e.date, effect, note: clean(l.note, 300), t: parseT(l.moment) }].sort((a, b) => a.date - b.date).slice(-40);
+    it.track = [...(it.track || []), { entry: e.id, date: e.date, effect, note: clean(l.note, 400), t: parseT(l.moment) }].sort((a, b) => a.date - b.date).slice(-TRACK_MAX);
     // A realization that held in a video counts as remembered: it comes back later. One that did not: sooner.
     const days = it.kind === 'moved' ? MOVED_DAYS : REVIEW_DAYS;
     it.review = it.review || newReview(it.kind, e.date);
@@ -737,7 +754,7 @@ function progressEdit(data, a, now = Date.now()) {
       if (!text || P.items.some((x) => norm(x.text) === norm(text))) break;
       const s = a.subject ? findSubject(data, a.subject) : null;
       P.items.push({ id: newItemId('x'), kind, text, how: kind === 'understood' ? (a.how === 'see' ? 'see' : 'act') : '', situation: kind === 'understood' ? clean(a.situation, 200) : '',
-        subject: s ? s.id : null, subjectTitle: s ? s.titre : '', then: null, now: null, date: now, at: now, source: 'manual', status: 'active', track: [], review: newReview(kind, now) });
+        story: clean(a.story, STORY_MAX), subject: s ? s.id : null, subjectTitle: s ? s.titre : '', then: null, now: null, date: now, at: now, source: 'manual', status: 'active', track: [], review: newReview(kind, now) });
       break;
     }
     case 'edit':
@@ -745,6 +762,7 @@ function progressEdit(data, a, now = Date.now()) {
         if (clean(a.text, 300)) it.text = clean(a.text, 300);
         if (a.situation !== undefined && it.kind === 'understood') it.situation = clean(a.situation, 200);
         if (a.how && it.kind === 'understood') it.how = a.how === 'see' ? 'see' : 'act';
+        if (a.story !== undefined) it.story = clean(a.story, STORY_MAX);
         it.edited = now;
       }
       break;
@@ -1080,7 +1098,7 @@ function memoryTexts(data) {
     const a = e.analysis;
     if (a && (a.resume || (a.idees || []).length)) m.set('e:' + e.id, [entryTitle(e), a.resume, (a.personnes || []).join(', '), ...(a.idees || []).map((i) => i.texte)].filter(Boolean).join('\n').slice(0, 6000));
   }
-  for (const x of progressOf(data).items) if (x.status === 'active' && x.kind !== 'done') m.set('x:' + x.id, [x.situation, x.text].filter(Boolean).join(': ').slice(0, 2000));
+  for (const x of progressOf(data).items) if (x.status === 'active' && x.kind !== 'done') m.set('x:' + x.id, [[x.situation, x.text].filter(Boolean).join(': '), x.story].filter(Boolean).join('\n').slice(0, 2000));
   return m;
 }
 // What the video says, for the search: its title and chapters, and its transcript in up to 4 passages spread over it.
@@ -1188,6 +1206,15 @@ function normalizeClarifications(data, d) {
   data.checks = Array.isArray(d.checks) ? d.checks.filter((c) => c && c.id && c.entry && c.about) : [];
   return data;
 }
+// A clarification on a video, waiting to be applied (videoFixPrompt / applyVideoFix).
+function addClarification(data, e, texte, now = Date.now()) {
+  const txt = String(texte || '').trim().slice(0, 2000);
+  if (!txt) return null;
+  data.precisions = Array.isArray(data.precisions) ? data.precisions : [];
+  const p = { id: 'p' + now.toString(36) + Math.random().toString(36).slice(2, 5), texte: txt, portee: 'video', entry: e.id, at: now, appliquee: false };
+  data.precisions.push(p);
+  return p;
+}
 function factEdit(data, a) {
   data.faits = factsOf(data);
   const text = clean(a.text, 400);
@@ -1223,7 +1250,7 @@ function entryContext(data, entry, plan) {
     ...lookbackBlock(data, entry),
   ];
 }
-const ENTRY_ANSWER = 'Answer in JSON: titre, resume, idees (every idea, each { texte, moment as m:ss, sujet: the title of the subject it belongs to, as written in the sujets list }), sujets (each subject discussed in this video, existing or new: { id: its id if it already exists, empty otherwise, titre, categorie, evolution: what this video changes compared with before, ou_j_en_suis, a_trancher, pistes, etat, conclusion }), humeur, personnes, a_faire, citation, profile (changes to what is known about the person: { action: add | update | remove, id, text }; empty if the video says nothing new about them), progress (only what the person says this video: { kind: done | understood | moved, text, how: act | see | none, situation, subject: the title of its subject, moment as m:ss, since: the ref of the plan it closes, if any }), links (earlier realizations or things left behind that this video meets: { id, effect: applied | against | similar, note, moment as m:ss }), checks (only real confusions with what the journal already says, as explained in the instructions: { about, before: what the journal says, now: what this video says, subject: the id of the subject concerned, fact: the id of the fact about the person concerned }; empty most of the time).';
+const ENTRY_ANSWER = 'Answer in JSON: titre, resume, idees (every idea, each { texte, moment as m:ss, sujet: the title of the subject it belongs to, as written in the sujets list }), sujets (each subject discussed in this video, existing or new: { id: its id if it already exists, empty otherwise, titre, categorie, evolution: what this video changes compared with before, ou_j_en_suis, a_trancher, pistes, etat, conclusion }), humeur, personnes, a_faire, citation, profile (changes to what is known about the person: { action: add | update | remove, id, text }; empty if the video says nothing new about them), progress (only what the person says this video: { kind: done | understood | moved, text, how: act | see | none, situation, story: the story it comes from, told from the whole video (who, what happened, why), subject: the title of its subject, moment as m:ss, since: the ref of the plan it closes, if any }), links (earlier realizations or things left behind that this video meets: { id, effect: applied | against | similar, note: what happened in this video, with who and why, moment as m:ss }), checks (only real confusions with what the journal already says, as explained in the instructions: { about, before: what the journal says, now: what this video says, subject: the id of the subject concerned, fact: the id of the fact about the person concerned }; empty most of the time).';
 
 function entryPrompt(data, entry, plan) {
   const lines = (entry.transcript.segments || []).map((s) => `[${fmtT(s.from)}] ${s.text}`).join('\n');
@@ -1603,11 +1630,11 @@ function videoFixPrompt(data, e, texts) {
     facts.length ? facts.map((f) => `[${f.id}] ${f.text}`).join('\n') : '(nothing yet)',
     '',
     'Steps forward that came from this video (ids in brackets):',
-    steps.length ? steps.map((x) => `[${x.id}] (${x.kind}) ${x.situation ? x.situation + ': ' : ''}${x.text}`).join('\n') : '(none)',
+    steps.length ? steps.map((x) => `[${x.id}] (${x.kind}) ${x.situation ? x.situation + ': ' : ''}${x.text}${x.story ? `\n  Its story: ${x.story}` : ''}`).join('\n') : '(none)',
     ...(others.length ? ['', 'Other subjects of the journal (only to merge a subject of this video into one of them, when the clarification shows they are the same):', ...others.map((x) => `[${x.id}] ${x.titre}`)] : []),
     ...(tr && tr.length <= MAX_FIX_TRANSCRIPT ? ['', 'Transcript of the video, to check what was actually said:', tr] : []),
     '',
-    'Answer in JSON: fiche ({ titre, resume, personnes, humeur, a_faire, citation, idees: only the ideas that change, { ref, texte } }), sujets (only those that change: { id, titre, evolution, ou_j_en_suis, a_trancher, pistes, conclusion }), profile (facts about the person that change: { id, text }), progress (steps forward that change: { id, text, situation }), fusions (subjects that are actually the same: { de, vers }), fait (the clarification as one short sentence to keep for every next video, when it stays true beyond this video: who someone is, a name, a word; empty when it only concerns this video). An empty or missing field = unchanged.',
+    'Answer in JSON: fiche ({ titre, resume, personnes, humeur, a_faire, citation, idees: only the ideas that change, { ref, texte } }), sujets (only those that change: { id, titre, evolution, ou_j_en_suis, a_trancher, pistes, conclusion }), profile (facts about the person that change: { id, text }), progress (steps forward that change: { id, text, situation, story }), fusions (subjects that are actually the same: { de, vers }), fait (the clarification as one short sentence to keep for every next video, when it stays true beyond this video: who someone is, a name, a word; empty when it only concerns this video). An empty or missing field = unchanged.',
   ].filter((x) => x !== null).join('\n');
 }
 function applyVideoFix(data, e, raw) {
@@ -1672,6 +1699,7 @@ function applyVideoFix(data, e, raw) {
     let changed = false;
     if (txt(c.text) && clean(c.text, 300) !== it.text) { it.text = clean(c.text, 300); changed = true; }
     if (txt(c.situation) && it.kind === 'understood' && clean(c.situation, 200) !== it.situation) { it.situation = clean(c.situation, 200); changed = true; }
+    if (txt(c.story) && clean(c.story, STORY_MAX) !== (it.story || '')) { it.story = clean(c.story, STORY_MAX); changed = true; }
     if (changed) n.progress++;
   }
   if (n.fiche || n.idees || n.sujets || n.profile || n.progress || n.fusions) a.corrige = Date.now();
@@ -1716,6 +1744,273 @@ function checkAnswer(data, id, choice, now = Date.now()) {
     return { check: c, fix: where ? { entry: where, text: t('{about}: {right}, not {wrong}.', { about: c.about, right: c.now, wrong: c.before }) } : null, fact: `${c.about}: ${c.now}` };
   }
   return { check: c, fix: null, fact: t('{about}: {a} and {b}.', { about: c.about, a: c.before, b: c.now }) };
+}
+
+// ---------- Stories of the steps forward ----------
+// The story behind a step forward: who, what happened and why, told from the whole video where it was said (the
+// context can come long before the moment it is said), so that the step stays tied to that situation. New analyses
+// write it; for older steps it is written on demand, from the transcripts, several videos per request.
+const stepKind = (x) => (x.kind === 'done' ? (x.settled ? 'settled' : 'done') : x.kind === 'moved' ? 'left behind' : x.how === 'see' ? 'understood, how to see it' : 'understood, how to act');
+const hasTranscript = (e) => !!(e && e.transcript && (e.transcript.segments || []).length);
+const transcriptLines = (e) => ((e && e.transcript && e.transcript.segments) || []).map((x) => `[${fmtT(x.from)}] ${x.text}`).join('\n');
+// Steps forward whose story can be written: said in a video that has a transcript. Without ids: the active ones
+// that have no story yet.
+function storyCandidates(data, ids = null) {
+  const byId = new Map(data.entries.map((e) => [e.id, e]));
+  const want = ids ? new Set(ids) : null;
+  return progressOf(data).items.filter((x) => (want ? want.has(x.id) : x.status === 'active' && !x.story) && x.now && hasTranscript(byId.get(x.now.entry)));
+}
+// The requests to make: the steps grouped by video, then the videos grouped up to about 80,000 characters of
+// transcript (6 videos at most). A longer transcript goes alone, cut at 120,000 characters.
+const STORY_BATCH_CHARS = 80000, STORY_BATCH_VIDEOS = 6, STORY_CUT = 120000;
+function storyBatches(data, items) {
+  const byId = new Map(data.entries.map((e) => [e.id, e]));
+  const groups = new Map();
+  for (const x of items) {
+    const e = byId.get(x.now && x.now.entry);
+    if (!hasTranscript(e)) continue;
+    if (!groups.has(e.id)) groups.set(e.id, { e, items: [] });
+    groups.get(e.id).items.push(x);
+  }
+  const out = [];
+  let cur = null;
+  for (const g of [...groups.values()].sort((a, b) => a.e.date - b.e.date)) {
+    const size = Math.min(STORY_CUT, transcriptLines(g.e).length);
+    if (!cur || cur.chars + size > STORY_BATCH_CHARS || cur.videos.length >= STORY_BATCH_VIDEOS) { cur = { chars: 0, videos: [] }; out.push(cur); }
+    cur.videos.push(g);
+    cur.chars += size;
+  }
+  return out.map((b) => b.videos);
+}
+function storiesPrompt(data, batch) {
+  return [
+    'Task: write the story behind each step forward below, from the transcript of the video where it was said, following the instructions ("Stories of the steps forward").',
+    ...factsBlock(data),
+    ...batch.flatMap(({ e, items }) => {
+      const tr = transcriptLines(e);
+      return ['', `Video [${e.id}], ${promptDay(e.date)} · ${entryTitle(e)}`, 'Steps forward said in this video (ids in brackets):',
+        ...items.map((x) => `[${x.id}] (${stepKind(x)}) ${x.situation ? x.situation + ': ' : ''}${x.text}${x.now && Number.isFinite(x.now.t) ? ` · said at ${fmtT(x.now.t)}` : ''}`),
+        'Transcript:', tr.length > STORY_CUT ? tr.slice(0, STORY_CUT) + '\n(cut)' : tr];
+    }),
+    '',
+    'Answer in JSON: stories (each { id: the id of the step forward, story }; leave out a step when the video gives no context for it).',
+  ].join('\n');
+}
+function applyStories(data, raw, ids, now = Date.now()) {
+  const allowed = new Set(ids);
+  const P = progressOf(data);
+  let n = 0;
+  for (const s of Array.isArray(raw.stories) ? raw.stories : []) {
+    const id = String(s.id || '').replace(/[[\]\s]/g, '');
+    const x = allowed.has(id) && P.items.find((i) => i.id === id);
+    const story = clean(s.story, STORY_MAX);
+    if (!x || !story) continue;
+    x.story = story;
+    x.storyAt = now;
+    n++;
+  }
+  return n;
+}
+
+// ---------- Where a step forward applies ----------
+// One request over the cards of the videos: the moments where the situation of a step forward comes up again (applied,
+// against or the same kind of situation), with what happened; and, for a step added by hand, the video where it was
+// said and where it started. All the cards when they fit in MEMORY_BUDGET; otherwise the closest by search memory
+// (scores), then the most recent.
+function ideaRefs(data) {
+  const refs = new Map();
+  for (const e of data.entries) ((e.analysis && e.analysis.idees) || []).forEach((i, k) => refs.set(`${e.id}#${k}`, { i, e, k }));
+  return refs;
+}
+const refOf = (refs, r) => refs.get(String(r || '').replace(/[[\]\s]/g, '')) || null;
+function cardLines(e, titles) {
+  return [`${promptDay(e.date)} · ${entryTitle(e)} [${e.id}]`,
+    ...e.analysis.idees.map((i, k) => `- ${e.id}#${k}${Number.isFinite(i.t) ? ' ' + fmtT(i.t) : ''} ${i.sujet && titles.get(i.sujet) ? `(${titles.get(i.sujet)}) ` : ''}${i.texte}`)];
+}
+function stepLinkVideos(data, scores = null, budget = MEMORY_BUDGET) {
+  const titles = new Map(data.sujets.map((s) => [s.id, s.titre]));
+  const list = data.entries.filter(hasIdeas);
+  const cost = new Map(list.map((e) => [e.id, tokensOf(cardLines(e, titles).join('\n'))]));
+  const byDate = (a, b) => a.date - b.date;
+  if ([...cost.values()].reduce((s, c) => s + c, 0) <= budget) return list.sort(byDate);
+  const sc = (e) => (scores && scores.get('e:' + e.id)) || 0;
+  const out = [];
+  let left = budget;
+  for (const e of [...list].sort((a, b) => sc(b) - sc(a) || b.date - a.date)) {
+    if (cost.get(e.id) > left) continue;
+    out.push(e);
+    left -= cost.get(e.id);
+    if (left < 100) break;
+  }
+  return out.sort(byDate);
+}
+function stepLinksPrompt(data, x, videos) {
+  const titles = new Map(data.sujets.map((s) => [s.id, s.titre]));
+  const linked = (x.track || []).map((k) => k.entry);
+  return [
+    'Task: find the videos where this step forward of the person comes up again, following the instructions ("Where a step forward applies"). Each idea of the cards below has a reference (for example e12ab#3).',
+    ...factsBlock(data),
+    '',
+    `Step forward [${x.id}] (${stepKind(x)}), noted on ${promptShort(x.date)}:`,
+    x.situation ? `Situation: ${x.situation}` : null,
+    `Text: ${x.text}`,
+    x.story ? `Its story: ${x.story}` : null,
+    x.subjectTitle ? `Subject: ${x.subjectTitle}` : null,
+    x.now ? `Said in the video [${x.now.entry}]` : 'Not tied to a video yet.',
+    linked.length ? `Already linked, do not give them again: ${linked.join(', ')}` : null,
+    '',
+    `${videos.length} video(s), oldest first:`,
+    '',
+    videos.map((e) => cardLines(e, titles).join('\n')).join('\n\n') || '(none)',
+    '',
+    'Answer in JSON: links (each { at: the reference of the idea where it comes up, effect: applied | against | similar, note: what happened in that video, with who and why, in one or two sentences }), said_at (only when the step is not tied to a video yet: the reference of the idea where the person says it, if one of these videos does; empty otherwise), started_at (the reference of the idea where the situation it answers started, if it shows; empty otherwise).',
+  ].filter((l) => l !== null).join('\n');
+}
+function applyStepLinks(data, x, raw, now = Date.now()) {
+  const refs = ideaRefs(data);
+  const out = { added: 0, said: false, started: false };
+  const said = !x.now ? refOf(refs, raw.said_at) : null;
+  if (said) { x.now = momentOf(said.e, said.i.t); x.date = said.e.date; out.said = true; }
+  const started = !x.then ? refOf(refs, raw.started_at) : null;
+  if (started && (!x.now || started.e.date < x.now.date || (started.e.id === x.now.entry && Number(started.i.t) < Number(x.now.t)))) { x.then = momentOf(started.e, started.i.t); out.started = true; }
+  const have = new Set((x.track || []).map((k) => k.entry));
+  for (const l of Array.isArray(raw.links) ? raw.links : []) {
+    const r = refOf(refs, l.at);
+    if (!r || (x.now && r.e.id === x.now.entry) || have.has(r.e.id)) continue;
+    const effect = ['applied', 'against', 'similar'].includes(l.effect) ? l.effect : 'similar';
+    x.track = [...(x.track || []), { entry: r.e.id, date: r.e.date, effect, note: clean(l.note, 400), t: Number.isFinite(r.i.t) ? r.i.t : null, found: now }];
+    have.add(r.e.id);
+    out.added++;
+  }
+  x.track = (x.track || []).sort((a, b) => a.date - b.date).slice(-TRACK_MAX);
+  x.linksFound = now;
+  return out;
+}
+// Links set by hand (or by the chat): one per video, replacing the one it had.
+function stepLink(data, x, links, now = Date.now()) {
+  let n = 0;
+  for (const l of links) {
+    if (!l.entry || (x.now && l.entry.id === x.now.entry)) continue;
+    const effect = ['applied', 'against', 'similar'].includes(l.effect) ? l.effect : 'similar';
+    x.track = (x.track || []).filter((k) => k.entry !== l.entry.id);
+    x.track.push({ entry: l.entry.id, date: l.entry.date, effect, note: clean(l.note, 400), t: Number.isFinite(l.t) ? l.t : null, byHand: now });
+    n++;
+  }
+  x.track = (x.track || []).sort((a, b) => a.date - b.date).slice(-TRACK_MAX);
+  return n;
+}
+function stepUnlink(data, x, entryIds) {
+  const drop = new Set(entryIds);
+  const before = (x.track || []).length;
+  x.track = (x.track || []).filter((k) => !drop.has(k.entry));
+  return before - x.track.length;
+}
+
+// ---------- Edits asked in the chat ----------
+// A subject changed by hand: what was there before goes into its history.
+function subjectEdit(data, s, p, now = Date.now()) {
+  const changes = [];
+  if (p.title !== undefined && clean(p.title, 120) && clean(p.title, 120).replace(/\.$/, '') !== s.titre) { s.titre = clean(p.title, 120).replace(/\.$/, ''); changes.push('title'); }
+  if (p.category !== undefined && clean(p.category, 60).toLowerCase().replace(/^#/, '') !== (s.categorie || '')) { s.categorie = clean(p.category, 60).toLowerCase().replace(/^#/, ''); changes.push('category'); }
+  if (p.pinned !== undefined && !!p.pinned !== !!s.epingle) { s.epingle = !!p.pinned; changes.push('pinned'); }
+  const next = {
+    ou_j_en_suis: p.where !== undefined ? clean(p.where, 3000) : s.ou_j_en_suis,
+    a_trancher: p.to_decide !== undefined ? strList(p.to_decide).map((x) => clean(x, 400)) : s.a_trancher,
+    pistes: p.leads !== undefined ? strList(p.leads).map((x) => clean(x, 400)) : s.pistes,
+    etat: p.state === 'concluded' ? 'conclu' : p.state === 'open' ? 'ouvert' : s.etat,
+  };
+  next.conclusion = next.etat === 'conclu' ? (p.conclusion !== undefined ? clean(p.conclusion, 2000) : s.conclusion) : '';
+  const same = JSON.stringify([next.ou_j_en_suis, next.a_trancher, next.pistes, next.etat, next.conclusion]) === JSON.stringify([s.ou_j_en_suis, s.a_trancher, s.pistes, s.etat, s.conclusion]);
+  if (!same) {
+    remember(s, 'toi');
+    const why = next.etat !== s.etat ? (next.etat === 'conclu' ? t('Marked as concluded by hand.') : t('Reopened by hand.')) : t('Changed in the chat.');
+    Object.assign(s, next, { evolution: why, majLe: now, majPar: null, majSource: 'toi' });
+    changes.push('state');
+  }
+  return changes;
+}
+// Ideas moved to another subject (an existing one, or a new one with that title). A subject left without ideas goes.
+function moveIdeas(data, refs, target) {
+  const all = ideaRefs(data);
+  const found = refs.map((r) => refOf(all, r)).filter(Boolean);
+  if (!found.length) return null;
+  let s = target.subject || null;
+  if (!s) {
+    s = newSubject(clean(target.title, 120).replace(/\.$/, ''), clean(target.category, 60).toLowerCase(), Math.min(...found.map((r) => r.e.date)));
+    data.sujets.push(s);
+  }
+  for (const r of found) r.i.sujet = s.id;
+  pruneSubjects(data);
+  return { subject: s, moved: found.length };
+}
+// The card of a video changed by hand. ideas: [{ ref: 'e12#3', text }] of this video.
+function cardEdit(data, e, p, now = Date.now()) {
+  const a = e.analysis;
+  if (!a) throw new Error(t('This video has no card yet.'));
+  let n = 0;
+  const set = (k, v) => { if (JSON.stringify(v) !== JSON.stringify(a[k])) { a[k] = v; n++; } };
+  if (p.title !== undefined && clean(p.title, 160)) set('titre', clean(p.title, 160).replace(/\.$/, ''));
+  if (p.summary !== undefined) set('resume', clean(p.summary, 4000));
+  if (p.mood !== undefined) set('humeur', clean(p.mood, 200));
+  if (p.quote !== undefined) set('citation', clean(p.quote, 600));
+  if (p.people !== undefined) set('personnes', strList(p.people).map((x) => clean(x, 80)));
+  if (p.todo !== undefined) set('a_faire', strList(p.todo).map((x) => clean(x, 300)));
+  for (const i of Array.isArray(p.ideas) ? p.ideas : []) {
+    const m = /#(\d+)$/.exec(String(i.ref || ''));
+    const idea = m && String(i.ref).startsWith(e.id + '#') && (a.idees || [])[Number(m[1])];
+    if (idea && clean(i.text, 600) && clean(i.text, 600) !== idea.texte) { idea.texte = clean(i.text, 600); n++; }
+  }
+  if (n) a.edited = now;
+  return n;
+}
+
+// ---------- Search ----------
+// Words of a search, and the items of the journal that have them (videos: card and transcript, subjects, steps
+// forward, permanent facts, what is known about the person). With search memory (scores: Map 's:id', 'e:id', 'x:id' ->
+// similarity with the search), items close in meaning count too.
+function searchWords(q) {
+  const all = norm(q).split(' ').filter(Boolean);
+  const words = all.filter((w) => w.length >= 3 && !STOP.has(w));
+  return words.length ? words : all;
+}
+function searchJournal(data, query, { scores = null, kinds = null, limit = 12 } = {}) {
+  const words = searchWords(query);
+  const phrase = norm(query);
+  if (!words.length) return [];
+  const want = (k) => !kinds || !kinds.length || kinds.includes(k);
+  const match = (text) => {
+    const n = ' ' + norm(text) + ' ';
+    const hit = words.filter((w) => n.includes(' ' + w)).length;
+    return hit / words.length + (words.length > 1 && phrase && n.includes(' ' + phrase) ? 0.5 : 0);
+  };
+  const vec = (key) => (scores && scores.get(key)) || 0;
+  const out = [];
+  const add = (o, kw, v) => {
+    if (kw < (words.length > 2 ? 0.6 : 0.99) && v < 0.62) return;
+    out.push({ ...o, score: Math.round((kw + Math.max(0, v - 0.5) * 3) * 100) / 100 });
+  };
+  if (want('video')) {
+    for (const e of data.entries) {
+      const a = e.analysis || {};
+      const card = [entryTitle(e), a.resume, (a.personnes || []).join(', '), ...(a.idees || []).map((i) => i.texte), (a.a_faire || []).join(' ; '), a.citation].filter(Boolean).join('\n');
+      const idea = (a.idees || []).map((i) => ({ i, s: match(i.texte) })).sort((x, y) => y.s - x.s)[0];
+      let said = { s: 0, text: '', t: null };
+      for (const sg of (e.transcript && e.transcript.segments) || []) { const s = match(sg.text); if (s > said.s) said = { s, text: sg.text, t: sg.from }; }
+      let snippet = a.resume || entryTitle(e), at = null;
+      if (idea && idea.s > 0) { snippet = idea.i.texte; at = idea.i.t; }
+      if (said.s > 0 && (!idea || said.s >= idea.s)) { snippet = said.text; at = said.t; }
+      add({ type: 'video', id: e.id, date: promptDay(e.date), title: entryTitle(e), snippet: clean(snippet, 300), moment: Number.isFinite(at) ? fmtT(at) : null }, Math.max(match(card), said.s), vec('e:' + e.id));
+    }
+  }
+  if (want('subject')) {
+    for (const s of data.sujets) add({ type: 'subject', id: s.id, title: s.titre, state: s.etat === 'conclu' ? 'concluded' : 'open', snippet: clean(s.etat === 'conclu' ? s.conclusion : s.ou_j_en_suis, 300) }, match([s.titre, s.categorie, s.ou_j_en_suis, (s.a_trancher || []).join(' ; '), s.conclusion].join('\n')), vec('s:' + s.id));
+  }
+  if (want('step')) {
+    for (const x of progressOf(data).items) add({ type: 'step', id: x.id, kind: stepKind(x), text: x.text, situation: x.situation || '', date: promptShort(x.date), status: x.status }, match([x.situation, x.text, x.story].join('\n')), vec('x:' + x.id));
+  }
+  if (want('fact')) for (const f of factsOf(data)) add({ type: 'fact', id: f.id, text: f.text }, match(f.text), 0);
+  if (want('about')) for (const f of profileOf(data).facts) add({ type: 'about', id: f.id, text: f.text }, match(f.text), 0);
+  return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
 // ---------- Markdown ----------
@@ -1768,6 +2063,7 @@ function progressMarkdown(data, L) {
       const ap = count(x, 'applied'), ag = count(x, 'against');
       const track = x.kind === 'understood' && (ap || ag) ? ` _(${[ap && tn(ap, 'applied {n} time', 'applied {n} times'), ag && tn(ag, 'forgotten {n} time', 'forgotten {n} times')].filter(Boolean).join(', ')})_` : '';
       L.push(`- **${kind(x)}**: ${x.situation ? x.situation + ': ' : ''}${x.text}${x.subjectTitle ? ` (${x.subjectTitle})` : ''}${track}${links ? ' · ' + links : ''}`);
+      if (x.story) L.push(`  - _${t('The story')}_: ${x.story}`);
     }
     L.push('');
   }
@@ -1970,4 +2266,8 @@ module.exports = {
   normalizeProgress, progressOf, planList, progressBlock, applyProgress, syncSettled, fadingSubjects, progressEdit, REVIEW_DAYS, dueItems, monthAgo, reminderText,
   lookbackFrom, lookbackMaterial, lookbackState, lookbackOpen, lookbackPrompt, applyLookbackQuestions, lookbackRecorded,
   reportPrompt, applyReport, reelPlan, kindLabel, backfillPrompt, applyBackfill,
+  fromRaw, instructionSections, clean, momentOf, newReview, newItemId, promptDay, promptShort, profileBlock, STORY_MAX,
+  stepKind, hasTranscript, transcriptLines, storyCandidates, storyBatches, storiesPrompt, applyStories,
+  ideaRefs, refOf, stepLinkVideos, stepLinksPrompt, applyStepLinks, stepLink, stepUnlink,
+  subjectEdit, moveIdeas, cardEdit, searchJournal, addClarification,
 };

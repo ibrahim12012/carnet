@@ -27,6 +27,10 @@ Clarification card of a video and To check: a card with a left border in the cha
 
 How a video was analysed: one secondary grey line at the end of its summary card; with search memory, it opens on what was found (subjects and videos as links).
 
+Story of a step forward: under its text, a 2 px border line on the left and a small uppercase "The story" label in secondary grey, the text in the main colour (12.5 px, 13.5 px on the page of the step).
+
+Chat: a 400 px panel on the right of the journal screen (340 px under 1200 px), Panel background with a border on the left, the same height as the sidebar. The person's request in a Panel 2 box with a border, a little indented on the left; under it, one line per action, in secondary grey (the main text colour when it changed something), with ✓ in the accent, ! in light red, and a fold-out list of the changes (additions in the accent, removals in light red). A question that waits for the OK is a box on the background colour with a left border in the chapter yellow, the changes as a list, then **Do it** (main) and **Don’t**. Gemini's answer in the main text colour; the items it names are links in the accent with a dotted underline, in grey italics when they are no longer in the journal. Under each request, in 11 px grey: time, Gemini calls, changes, and **Undo**. Restore points open as a list on the background colour at the top of the panel.
+
 All subjects timeline: the page is wider (1240 px). A subject's line is 3 px, blue grey (`#5d7086`) while open, the accent at 50 % once concluded, dotted up to today while open. A dot per video in grey blue (`#8b9bb0`), 7 to 13 px depending on how many ideas of the subject the video has; yellow when where you stand changed; a white ring for the first time; an accent square when concluded (a hollow one when reopened).
 
 ## Type

@@ -441,7 +441,7 @@
     if (pgEditing === x.id) return editItemForm(x);
     const s = x.subject && sub(x.subject);
     const due = x.status === 'active' && x.kind !== 'done' && x.review && x.review.due <= Date.now();
-    const meta = [shortDay(x.date), s ? subChip(s) : x.subjectTitle ? esc(x.subjectTitle) : '', x.source === 'manual' ? esc(t('added by you')) : ''].filter(Boolean).join(' · ');
+    const meta = [shortDay(x.date), s ? subChip(s) : x.subjectTitle ? esc(x.subjectTitle) : '', x.source === 'manual' ? esc(x.via === 'chat' ? t('added in the chat') : t('added by you')) : ''].filter(Boolean).join(' · ');
     return `<div class="pg-item ${kindCls(x)}${x.status !== 'active' ? ' aside' : ''}" data-item="${x.id}">
       <div class="pg-top"><span class="pg-kind ${kindCls(x)}">${esc(kindLabel(x))}</span><span class="muted small pg-meta">${meta}</span>${due ? `<span class="status wait small">${t('to check')}</span>` : ''}<div class="spacer"></div>
         <span class="pg-acts"><button class="link-btn" data-pg="edit">${t('Edit')}</button>${x.status === 'active'
@@ -449,6 +449,7 @@
           : `<button class="link-btn" data-pg="restore">${t('Bring back')}</button>`}${x.source !== 'subject' ? `<button class="link-btn danger-link" data-pg="delete">${t('Delete')}</button>` : ''}</span></div>
       ${x.situation ? `<div class="pg-sit">${esc(x.situation)}</div>` : ''}
       <div class="pg-text">${said(x.text, null, false)}</div>
+      ${storyHtml(x)}
       <div class="pg-moments">${moment(x.then, t('Then'))}${moment(x.now, t('Now'))}${thenNowBtn(x)}<button class="link-btn" data-tl="${x.id}">${t('Its timeline')}</button></div>
       ${sinceLine(x)}
       ${x.status !== 'active' && ASIDE[x.archivedWhy] ? `<div class="muted small">${esc(t(ASIDE[x.archivedWhy]))}</div>` : ''}
@@ -459,8 +460,25 @@
       ${x.kind === 'understood' ? `<div class="pg-form-row"><select data-f="how"><option value="act" ${x.how !== 'see' ? 'selected' : ''}>${esc(t('Understood (how to act)'))}</option><option value="see" ${x.how === 'see' ? 'selected' : ''}>${esc(t('Understood (how to see it)'))}</option></select>
         <input type="text" data-f="situation" value="${esc(x.situation || '')}" placeholder="${esc(t('In what situation'))}" spellcheck="false"></div>` : ''}
       <textarea data-f="text" rows="2" spellcheck="false">${esc(x.text)}</textarea>
+      <textarea data-f="story" rows="3" placeholder="${esc(t('The story it comes from: who, what happened, why'))}" spellcheck="false">${esc(x.story || '')}</textarea>
       <div class="pg-form-row"><button class="btn primary small-btn" data-pg="save">${t('Save')}</button><button class="btn small-btn" data-pg="cancel">${t('Cancel')}</button></div>
     </div>`;
+  }
+  // The story a step forward comes from (who, what happened, why), under its text.
+  const storyHtml = (x, cls = '') => (x.story ? `<div class="pg-story ${cls}"><span class="pg-story-label">${t('The story')}</span>${said(x.story, x.now && entryById(x.now.entry) ? [entryById(x.now.entry)] : null, true)}</div>` : '');
+  // Steps forward whose story can be written from the transcript of their video, and the Gemini calls it takes (several
+  // videos per call: up to about 80,000 characters of transcript, 6 videos).
+  const transcriptChars = (e) => (e && e.transcript ? e.transcript.segments.reduce((n, sg) => n + sg.text.length + 8, 0) : 0);
+  const storyWaiting = () => activeItems().filter((x) => !x.story && x.now && transcriptChars(entryById(x.now.entry)) > 0);
+  function storyCalls(items) {
+    const vids = [...new Set(items.map((x) => x.now.entry))].map(entryById).sort((a, b) => a.date - b.date);
+    let calls = 0, chars = 0, n = 0;
+    for (const e of vids) {
+      const c = Math.min(120000, transcriptChars(e));
+      if (!calls || chars + c > 80000 || n >= 6) { calls++; chars = 0; n = 0; }
+      chars += c; n++;
+    }
+    return calls;
   }
   const ADD_KINDS = [['understood:act', 'Understood (how to act)'], ['understood:see', 'Understood (how to see it)'], ['done', 'Done'], ['moved', 'Moved past']];
   function addForm() {
@@ -471,6 +489,7 @@
         <select id="pgSub"><option value="">${t('No subject')}</option>${subjects().map((s) => `<option value="${s.id}" ${s.id === d.subject ? 'selected' : ''}>${esc(s.titre)}</option>`).join('')}</select></div>
       <input type="text" id="pgSit" class="${kind.startsWith('understood') ? '' : 'hidden'}" value="${esc(d.situation || '')}" placeholder="${esc(t('In what situation (for example: when someone criticises my work)'))}" spellcheck="false">
       <textarea id="pgText" rows="2" placeholder="${esc(t('What you understood, did or left behind'))}" spellcheck="false">${esc(d.text || '')}</textarea>
+      <textarea id="pgStory" rows="2" placeholder="${esc(t('The story it comes from (optional): who, what happened, why'))}" spellcheck="false">${esc(d.story || '')}</textarea>
       <div class="pg-form-row"><button class="btn primary" id="pgSave">${t('Add')}</button><button class="btn" id="pgCancel">${t('Cancel')}</button></div>
     </div>`;
   }
@@ -497,6 +516,14 @@
     root.querySelectorAll('[data-lb-later]').forEach((b) => (b.onclick = () => pAct({ action: 'later' })));
     root.querySelectorAll('[data-reel]').forEach((b) => (b.onclick = openReel));
     root.querySelectorAll('[data-backfill]').forEach((b) => (b.onclick = backfill));
+    // Stories and where a step applies (Gemini).
+    root.querySelectorAll('[data-story]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); aiStep({ action: 'stories', ids: [b.dataset.story] }); }));
+    root.querySelectorAll('[data-stories-entry]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); aiStep({ action: 'stories', entry: b.dataset.storiesEntry }); }));
+    root.querySelectorAll('[data-stories-all]').forEach((b) => (b.onclick = () => {
+      const n = storyCalls(storyWaiting());
+      if (confirm(tn(n, 'Write the stories of the steps forward that have none? Gemini reads the transcripts of their videos ({n} call).', 'Write the stories of the steps forward that have none? Gemini reads the transcripts of their videos ({n} calls).'))) aiStep({ action: 'stories' });
+    }));
+    root.querySelectorAll('[data-findlinks]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); aiStep({ action: 'find-links', id: b.dataset.findlinks }); }));
     // Edit, put aside, bring back, delete a step (Progress page, subject, look-back).
     root.querySelectorAll('.pg-item [data-pg]').forEach((b) => (b.onclick = async (ev) => {
       ev.stopPropagation();
@@ -505,7 +532,7 @@
       if (act === 'cancel') { pgEditing = null; render.lastKey = null; render(); return; }
       if (act === 'save') {
         const val = (f) => { const el = box.querySelector(`[data-f="${f}"]`); return el ? el.value : undefined; };
-        const a = { action: 'edit', id, text: val('text'), situation: val('situation'), how: val('how') };
+        const a = { action: 'edit', id, text: val('text'), situation: val('situation'), how: val('how'), story: val('story') };
         pgEditing = null;
         await pAct(a);
         return;
@@ -513,6 +540,20 @@
       if (act === 'delete' && !confirm(t('Delete this step forward for good? “Put aside” hides it and keeps it.'))) return;
       await pAct({ action: act, id });
     }));
+  }
+  async function aiStep(a) {
+    busyMsg = a.action === 'stories' ? t('Writing the stories') : t('Looking for where it applies');
+    render.lastKey = null;
+    render();
+    try {
+      const r = await window.api.journalProgress(a);
+      S = r;
+      if (a.action === 'stories') showToast(r.storiesWritten ? tn(r.storiesWritten, '{n} story written.', '{n} stories written.') : t('The video gives no context for these steps forward: no story written.'));
+      else showToast(r.linksFound ? tn(r.linksFound, 'Linked to {n} more video.', 'Linked to {n} more videos.') : t('No other video where it applies.'));
+    } catch (err) { showToast(cleanErr(err)); await update(); }
+    busyMsg = null;
+    render.lastKey = null;
+    render();
   }
   async function backfill() {
     if (!confirm(t('Look through your earlier videos for steps forward? Gemini reads the cards of your videos (the last 250) and notes what you did, understood or left behind, with the moments (1 call).'))) return;
@@ -564,6 +605,7 @@
       <div class="pg-top"><span class="pg-kind ${kindCls(x)}">${esc(kindLabel(x))}</span><span class="muted small pg-meta">${[shortDay(x.date), s ? subChip(s) : ''].filter(Boolean).join(' · ')}</span><div class="spacer"></div><button class="link-btn" data-tl="${x.id}">${t('Its timeline')}</button></div>
       ${x.situation ? `<div class="pg-sit">${esc(x.situation)}</div>` : ''}
       <div class="pg-text">${said(x.text, null, false)}</div>
+      ${storyHtml(x)}
       ${sinceLine(x)}
       <div class="rm-foot">${moment(x.then, t('Then'))}${moment(x.now, t('Now'))}${thenNowBtn(x)}<div class="rm-answer"><span class="rm-ask">${esc(q)}</span>${btns}</div></div>
     </div>`;
@@ -600,6 +642,8 @@
     const backfillCard = analysed && !prog().backfilled
       ? `<div class="card notice">${t('Your earlier videos may hold steps forward too: things you did, understood or left behind before Carnet followed them.')}
           <button class="btn small-btn" data-backfill ${canCall() && !anyJob() ? '' : 'disabled'} title="${esc(t('Gemini reads the cards of your videos (the last 250) and notes the steps forward with their moments (1 call)'))}">${S.progressJob === 'backfill' ? t('Looking…') : t('Look through my earlier videos')}</button></div>` : '';
+    const waiting = storyWaiting();
+    const storyBtn = waiting.length ? `<button class="link-btn" data-stories-all ${canCall() && !anyJob() ? '' : 'disabled'} title="${esc(t('Gemini reads the transcripts of their videos and tells the story each step forward comes from, several videos per call'))}">${S.progressJob === 'stories' ? t('Writing…') : esc(t('{steps} without a story: write them ({calls})', { steps: tn(waiting.length, '{n} step', '{n} steps'), calls: tn(storyCalls(waiting), '{n} call', '{n} calls') }))}</button>` : '';
     main().innerHTML = `<div class="j-wrap progress-page">
       <div class="j-head pg-head"><h1>${t('Progress')}</h1><span class="muted pg-sub">${t('what you did, understood and left behind')}</span>
         <span class="pg-head-btns"><button class="btn" data-go="lookback">${t('Look back')}</button>
@@ -616,7 +660,7 @@
       ${fading.length ? `<div class="card remember"><h3>${t('Stopped coming up')}</h3>${fading.slice(0, 5).map(fadingBlock).join('')}${fading.length > 5 ? `<p class="muted small">${esc(tn(fading.length - 5, '{n} more after these', '{n} more after these'))}</p>` : ''}</div>` : ''}
       ${backfillCard}
       <div class="pg-filters">${chip('all', t('All'), act.length)}${chip('check', t('To check'), due.length)}${chip('done', t('Done'), n('done'))}${chip('understood', t('Understood'), n('understood'))}${chip('moved', t('Moved past'), n('moved'))}${aside.length ? chip('aside', t('Put aside'), aside.length) : ''}
-        <div class="spacer"></div>${prog().backfilled && analysed ? `<button class="link-btn" data-backfill ${canCall() && !anyJob() ? '' : 'disabled'} title="${esc(t('Gemini reads the cards of your videos again (1 call)'))}">${t('Look through earlier videos again')}</button>` : ''}<button class="btn small-btn" id="pgAddBtn">${t('Add by hand')}</button></div>
+        <div class="spacer"></div>${storyBtn}${prog().backfilled && analysed ? `<button class="link-btn" data-backfill ${canCall() && !anyJob() ? '' : 'disabled'} title="${esc(t('Gemini reads the cards of your videos again (1 call)'))}">${t('Look through earlier videos again')}</button>` : ''}<button class="btn small-btn" id="pgAddBtn">${t('Add by hand')}</button></div>
       ${pgDraft ? addForm() : ''}
       ${list.length ? chart(list, range, true)
         : `<p class="muted">${f === 'all' ? t('Nothing yet. Each analysed video adds what you say you did, understood or left behind, with the moment you say it. Concluded subjects come here too.') : t('Nothing here.')}</p>`}
@@ -627,17 +671,17 @@
     $('pgAddBtn').onclick = () => { if (!pgDraft) pgDraft = { kind: 'understood:act', situation: '', text: '', subject: '' }; render.lastKey = null; render(); if ($('pgText')) $('pgText').focus(); };
     if ($('pgAdd')) {
       const sync = () => {
-        pgDraft = { kind: $('pgKind').value, situation: $('pgSit').value, text: $('pgText').value, subject: $('pgSub').value };
+        pgDraft = { kind: $('pgKind').value, situation: $('pgSit').value, text: $('pgText').value, story: $('pgStory').value, subject: $('pgSub').value };
         $('pgSit').classList.toggle('hidden', !pgDraft.kind.startsWith('understood'));
       };
-      ['pgKind', 'pgSit', 'pgText', 'pgSub'].forEach((id) => { $(id).oninput = sync; $(id).onchange = sync; });
+      ['pgKind', 'pgSit', 'pgText', 'pgStory', 'pgSub'].forEach((id) => { $(id).oninput = sync; $(id).onchange = sync; });
       $('pgCancel').onclick = () => { pgDraft = null; render.lastKey = null; render(); };
       $('pgSave').onclick = async () => {
         sync();
         if (!pgDraft.text.trim()) { $('pgText').focus(); return; }
         const d = pgDraft, [kind, how] = d.kind.split(':');
         pgDraft = null;
-        await pAct({ action: 'add', kind, how, text: d.text, situation: d.situation, subject: d.subject || null });
+        await pAct({ action: 'add', kind, how, text: d.text, situation: d.situation, story: d.story, subject: d.subject || null });
       };
     }
   }
@@ -805,7 +849,7 @@
       const ent = e.entry && entryById(e.entry);
       const link = ent ? `<span class="ref tl-play" data-id="${ent.id}" data-t="${hasT(e) ? e.t : ''}" title="${esc(t('Open the video at this moment'))}">${playIcon}${esc(title(ent))}${hasT(e) ? ' · ' + fmtT(e.t) : ''}</span>` : '';
       const body = e.type === 'step'
-        ? `${x.situation ? `<div class="tl-sit">${esc(x.situation)}</div>` : ''}<div class="tl-steptext">${said(x.text, null, false)}</div>`
+        ? `${x.situation ? `<div class="tl-sit">${esc(x.situation)}</div>` : ''}<div class="tl-steptext">${said(x.text, null, false)}</div>${storyHtml(x, 'tl')}`
         : e.text ? `<div class="tl-txt">${said(e.text, null, false)}</div>` : '';
       out.push(`<li class="tl-ev ${e.type}${e.future ? ' future' : ''}">
         <div class="tl-when">${esc(longDay(e.date))}</div>
@@ -819,6 +863,14 @@
     const e = back.id && entryById(back.id), s0 = back.id && sub(back.id), x = back.id && itemById(back.id);
     return { prep: t('Before you talk'), sujets: t('All subjects'), progress: t('Progress'), lookback: t('Look back'), report: t('How far you’ve come'), you: t('You'), semaines: t('Weeks'), precisions: t('Permanent facts'),
       entry: e ? title(e) : t('Back'), sujet: s0 ? s0.titre : t('Back'), step: x ? x.text.slice(0, 50) : t('Progress'), month: back.key ? monthLabel(back.key) : t('Back'), search: t('Back') }[back.type] || t('Back');
+  }
+  // Gemini on one step forward: write its story from the transcript of its video, find the videos where it applies.
+  function stepAiButtons(x) {
+    const can = canCall() && !anyJob() ? '' : 'disabled';
+    const fromVideo = x.now && transcriptChars(entryById(x.now.entry)) > 0;
+    return `${fromVideo ? `<button class="btn small-btn" data-story="${x.id}" ${can} title="${esc(t('Gemini reads the transcript of its video and tells the story it comes from (1 call)'))}">${x.story ? t('Write its story again') : t('Write its story')}</button>` : ''}
+      <button class="btn small-btn" data-findlinks="${x.id}" ${can} title="${esc(t('Gemini reads the cards of your videos and links this step to each one where its situation comes up again (1 call)'))}">${t('Find where it applies')}</button>
+      ${!fromVideo && !x.story ? `<span class="muted small">${esc(t('No story: it was not said in a transcribed video. You can write it with “Edit”.'))}</span>` : ''}`;
   }
   // The page of one step forward: what it is, its line over time, then every event in order.
   function renderStep() {
@@ -845,7 +897,9 @@
             : `<button class="link-btn" data-pg="restore">${t('Bring back')}</button>`}${x.source !== 'subject' ? `<button class="link-btn danger-link" data-pg="delete">${t('Delete')}</button>` : ''}</span></div>
         ${x.situation ? `<div class="pg-sit">${esc(x.situation)}</div>` : ''}
         <div class="step-title">${said(x.text, null, false)}</div>
+        ${storyHtml(x, 'big')}
         <div class="step-facts">${facts}</div>
+        <div class="step-ai">${stepAiButtons(x)}</div>
       </div>`}
       <div class="card"><h3>${t('Over time')}</h3>${singleStrip(x, ev)}</div>
       <div class="card"><h3>${t('From the start')}</h3>${timelineList(x, ev)}</div>
@@ -980,7 +1034,7 @@
       $(which === 'then' ? 'tnThenOpen' : 'tnNowOpen').onclick = () => { closeThenNow(); go({ type: 'entry', id: e.id, t: hasT(m) ? m.t : null }); };
     };
     $('tnTitle').textContent = kindLabel(x);
-    $('tnText').innerHTML = `${x.situation ? `<span class="muted">${esc(x.situation)}:</span> ` : ''}${esc(x.text)}`;
+    $('tnText').innerHTML = `${x.situation ? `<span class="muted">${esc(x.situation)}:</span> ` : ''}${esc(x.text)}${storyHtml(x)}`;
     side(x.then, 'then');
     side(x.now, 'now');
     $('tnThen').onplay = () => $('tnNow').pause();
@@ -1566,8 +1620,9 @@
     // Steps forward said in this video, and earlier ones it met.
     const mine = prog().items.filter((i) => i.status === 'active' && i.now && i.now.entry === e.id);
     const met = prog().items.filter((i) => i.status === 'active' && (i.track || []).some((k) => k.entry === e.id));
-    const progressCard = mine.length || met.length ? `<div class="card"><h3>${t('Progress in this video')}</h3>
-      ${mine.map((i) => `<div class="ep-row"><span class="pg-kind ${kindCls(i)}">${esc(kindLabel(i))}</span><span class="ep-text">${i.situation ? `<span class="muted">${esc(i.situation)}:</span> ` : ''}<span class="sub-link" data-tl="${i.id}" title="${esc(t('Open its timeline'))}">${esc(i.text)}</span>${ts(i.now.t)}</span>${thenNowBtn(i)}</div>`).join('')}
+    const noStory = mine.filter((i) => !i.story).length && e.transcript && e.transcript.segments.length;
+    const progressCard = mine.length || met.length ? `<div class="card"><div class="card-headrow"><h3>${t('Progress in this video')}</h3><div class="spacer"></div>${noStory ? `<button class="btn small-btn" data-stories-entry="${e.id}" ${canCall() && !anyJob() ? '' : 'disabled'} title="${esc(t('Gemini reads the transcript and tells the story each step forward comes from (1 call)'))}">${t('Write their stories')}</button>` : ''}</div>
+      ${mine.map((i) => `<div class="ep-row"><span class="pg-kind ${kindCls(i)}">${esc(kindLabel(i))}</span><span class="ep-text">${i.situation ? `<span class="muted">${esc(i.situation)}:</span> ` : ''}<span class="sub-link" data-tl="${i.id}" title="${esc(t('Open its timeline'))}">${esc(i.text)}</span>${ts(i.now.t)}${i.story ? `<span class="ep-story">${said(i.story, [e])}</span>` : ''}</span>${thenNowBtn(i)}</div>`).join('')}
       ${met.map((i) => { const k = i.track.find((y) => y.entry === e.id); return `<div class="ep-row"><span class="pg-ev ${k.effect}">${esc(effectText(i, k.effect))}</span><span class="ep-text"><span class="sub-link" data-tl="${i.id}" title="${esc(t('Open its timeline'))}">${esc(i.text)}</span> <span class="muted small">(${shortDay(i.date)})</span>${ts(k.t)}${k.note ? `<span class="ep-note">${esc(k.note)}</span>` : ''}</span>${thenNowBtn(i)}</div>`; }).join('')}
     </div>` : '';
     // Ideas grouped by subject, in the order the subjects come up in the video.
@@ -1989,6 +2044,15 @@
       const e = S.entries.find((x) => x.file.split('/').pop() === name);
       go(e ? { type: 'entry', id: e.id } : { type: 'prep' });
     },
+    // Chat panel (chat-ui.js): open a page, the journal as the window has it, the page open now.
+    go: async (v) => {
+      if (!$('modal').classList.contains('hidden')) return; // recording in progress: not interrupted
+      showScreen('journal');
+      S = await window.api.journalState(); // the chat may have just added what the page shows
+      go(v);
+    },
+    state: () => S,
+    page: () => ({ type: view.type, id: view.id || null }),
     // Notes panel of the recording (app.js).
     setupNotes,
     notesChoice: () => (notesChoice && (sub(notesChoice) || isLb(notesChoice)) ? notesChoice : null),

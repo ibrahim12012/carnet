@@ -8,6 +8,8 @@ Carnet is a tool first. It records, files and reminds you of what you said. It d
 
 Before recording, you can pick a subject: your notes on it stay next to the camera while you talk.
 
+A **chat** next to the journal lets you ask for things in plain words: "add this as a step forward and find the videos where it applies", "Sam is my neighbour, keep it as a permanent fact", "what did I say about moving?". Gemini does it through the same actions you have in Carnet; each request can be undone, and deleting or big changes wait for your OK.
+
 Carnet runs on Windows and on macOS (Apple Silicon and Intel): see **Install on Windows** and **Install on a Mac** below.
 
 ## Getting started
@@ -49,8 +51,9 @@ The translations are in `src/i18n/` (`fr.js`, `es.js`, `de.js`): each one maps t
   - Filters: all, open, concluded, pinned, a category; period: everything, 12, 6 or 3 months.
   - **Reorganise the subjects** makes Gemini read all the cards again to redo the list (duplicates, subjects that are too broad).
 - **Videos**: the videos by month. **Search** (at the top): in subjects, titles, summaries, ideas, people and transcripts, ignoring accents.
-- **Card of a video**: the video, its summary, **progress in this video** (the steps forward said in it, and the earlier realizations it applied or went against), **compared with before** (for each subject discussed, what the video changes), the ideas grouped by subject with the moment they are said (click to go there), the full transcript. Buttons **Open in the editor**, **Analyse again**, **Transcribe again**, **Remove from the journal** (the video stays in the folder).
+- **Card of a video**: the video, its summary, **progress in this video** (the steps forward said in it with their story, **Write their stories** for those that have none, and the earlier realizations it applied or went against), **compared with before** (for each subject discussed, what the video changes), the ideas grouped by subject with the moment they are said (click to go there), the full transcript. Buttons **Open in the editor**, **Analyse again**, **Transcribe again**, **Remove from the journal** (the video stays in the folder).
 - **Import**: adds videos you already made (copied into the journal folder).
+- **Chat** (top bar): ask Carnet to do things in your journal (see **Chat** below).
 
 ### You
 
@@ -71,6 +74,10 @@ A **step forward** is one of three things, always from what you say, never guess
 
 Each one keeps two moments: **then** (where it started: the video where the plan was said, or the first time the subject came up) and **now** (the moment in the video where you say it). **Then and now** plays the two side by side, or one after the other. Most videos have none, some one or two.
 
+Each one also keeps **its story**: the situation it comes from, told from the whole video, in 2 to 4 sentences (who was there, what happened, why). The context is often given long before the moment you say what you understood: you explain at the start why your teacher was sad, and only at the end what you take from it. The story ties the step to that situation, so that it does not read as a general lesson. It shows under the step everywhere (Progress, Remember, its timeline, the card of the video, Then and now, `Journal.md`). New videos get it in their analysis; for older steps, **Write its story** on the page of a step, **Write their stories** on the card of a video, or **N steps without a story: write them** on the Progress page (several videos per Gemini call). A step you added by hand has no video to tell it from: write it with **Edit**.
+
+When a later video meets the same kind of situation, the note under the step says what happened in that video, with who and why.
+
 Where they come from:
 - **each analysed video** (in the same Gemini call): the steps it contains, and the **links** to earlier ones: when a video applies an earlier realization, goes against it, or meets the same kind of situation, it is noted under it ("Since then: 31/10 · applied");
 - **concluded subjects**;
@@ -83,7 +90,7 @@ A subject discussed in at least 3 videos that has not come up for 4 weeks, while
 
 **The Progress page**: the counts (done or settled, understood, moved past, to check), then one line per step forward on a shared time axis, newest first. Each line is dotted from where it started to the step, then in the colour of its kind while it is followed, with a mark for each event: it started, its subject came up, the step, each later video where it held or not, your answers in Remember. Hover a mark to see what it is. Filters: All, To check, Done, Understood, Moved past, Put aside; period: everything, 12, 6 or 3 months.
 
-**The timeline of a step** (a click on its line, or **Its timeline** in Remember and in a look-back): its line over time up to its next check, then every event in order, with the time between them: where it started, each video where its subject came up before it (with what that video changed), the step, each later video that applied it or went against it (with what happened), your answers in Remember, the subject concluded, put aside, the next check. Each event opens its video at that moment. Buttons **Then and now**, **Edit**, **Put aside** (hidden from the list and from Remember, can be brought back), **Delete**.
+**The timeline of a step** (a click on its line, or **Its timeline** in Remember and in a look-back): its story, its line over time up to its next check, then every event in order, with the time between them: where it started, each video where its subject came up before it (with what that video changed), the step, each later video that applied it or went against it (with what happened), your answers in Remember, the subject concluded, put aside, the next check. Each event opens its video at that moment. Buttons **Then and now**, **Edit** (text, situation, story), **Put aside** (hidden from the list and from Remember, can be brought back), **Delete**, **Write its story** (1 call), and **Find where it applies** (1 call): Gemini reads the cards of your videos (the closest ones when the journal is big) and links the step to each video where its situation comes up again, with what happened.
 
 **Look back** (once a month, or when you want): what happened since the last look-back (the steps forward, the earlier realizations met again and how, the subjects then and now, the videos), and questions for a video. The questions are written without Gemini from that material; **Prepare the questions with Gemini** (1 call) writes questions that make you compare then and now. **Record your look-back** opens the recording with the questions in the notes next to the camera. That video is analysed with the look-back in mind: what you say is linked to the earlier moments. When a month has passed and you made at least 3 videos, Remember offers it (**Not now** waits a week).
 
@@ -106,6 +113,32 @@ A subject discussed in at least 3 videos that has not come up for 4 weeks, while
 
 For each one: **Keep** the journal version (the new video is corrected, 1 call), **Take** the new one (the video the journal version came from is corrected, 1 call), or **Both are true** (nothing changes). The answer can also become a permanent fact (ticked by default).
 
+### Chat
+
+**Chat** in the top bar opens a panel to the right of the journal. Write what you want done, in your own words: Gemini does it with the same actions you have in Carnet, and the page it talks about can open next to the chat. "This video", "this step" mean the page you have open.
+
+What it can do:
+- **steps forward**: add one (with its story, the video and the moment where you said it, its subject), find every video where it applies, link or unlink videos by hand, write stories, change, put aside, bring back, delete, answer the Remember questions;
+- **permanent facts**: add, change, delete; **what Carnet knows about you**, your strengths and weaknesses;
+- **subjects**: rename, change where you're at, what is still to decide, the leads, conclude, reopen, pin, merge, delete, move ideas from one subject to another (or to a new one);
+- **videos**: change the card by hand, correct a video with a clarification (as **Correct this video**), analyse a video again, answer what is **To check**;
+- the summaries Carnet otherwise makes with a button (period, week, strengths and weaknesses, look-back questions, How far you’ve come, earlier videos);
+- **find** what you said: by words in the cards and the transcripts, and by meaning when search memory is ready.
+
+What it cannot do: see or change the Gemini key or the settings, the folders or `Journal instructions.md`, remove a video from the journal, delete, move or rename a file, touch the recordings. These actions do not exist for it: it is not a rule it is asked to follow, it has no way to do them.
+
+**Safety**:
+- **Restore point** before the first change of each request: a full copy of the journal, in `Backups/Restore points/` (the last 30). **Restore points** in the chat lists them; **Go back to it** puts the whole journal back as it was. Videos added since stay (and are analysed again), and a restore point of the journal as it is now is made first, so you can come back. If the restore point cannot be written, the request changes nothing.
+- **Undo** under each request puts back what it changed, object by object (a step forward, a subject, a card…). What changed again since (a newer video, a later request) stays as it is, and the request says so.
+- **Your OK first** for deleting, merging subjects, analysing a video again, one action that changes more than 10 things at once, and one that needs more than 3 Gemini calls. The card says exactly what would change; nothing is written while it waits. **Don’t**: Gemini is told, and does not look for another way.
+- **Limits** per request: 12 exchanges with Gemini, 40 actions, 20 Gemini calls, never more than the calls left today. **Stop** ends a request at any time.
+- Under each request: every action and what it changed (open **N changes** for the list), the Gemini calls used, **Undo**.
+- What Gemini reads in your journal (transcripts, cards) is treated as your words, never as instructions to it.
+
+**Gemini calls**: each exchange with Gemini is 1 call of the day. A simple request takes 1 or 2; one that looks things up and then acts, 3 to 5; actions that ask Gemini something more (finding where a step applies, writing stories, correcting a video, a summary) add their own, as their buttons do. The panel shows the calls left today. The conversation is kept in `chat.json`; the last few requests go with the next one, so that "it", "that step" work. **New conversation** starts again without them.
+
+For developers: each action is a tool described the way MCP (Model Context Protocol) describes tools, with a name, a description, an input schema and annotations (read only, destructive…) in `src/tools.js`. For now only the chat inside Carnet uses them, through Gemini function calling (`src/chat.js`).
+
 ### Recording with your notes
 
 **New entry** (N key) or **Talk about it** on a subject: the recording window opens full screen, with a notes panel to the right of the camera.
@@ -121,14 +154,14 @@ The chosen subject gives its title to the video and is sent to Gemini with it, s
 
 - **Word-for-word transcript**: with Gemini, everything you say is written as is, hesitations, repetitions, slang and unfinished sentences included; only punctuation is added. With whisper, the text is whisper's, which tends to drop hesitations.
 - **Your own words in the summaries**: when you used a word that sums up exactly how you feel ("drained", "going round in circles"), Gemini reuses it as is in the summary, the "where you're at" or the period summary, between the quotation marks of your language. Only if such a word exists: it does not invent one. In Carnet these words are in yellow italics; when they are found in a transcript, a click opens the video at the moment you say them.
-- For each video, 1 call: transcript, card, the subjects discussed (where you're at, to decide, leads, concluded or not), what the video says about you, its steps forward with the links to earlier ones, and what does not fit the journal (To check). Gemini receives your subjects with their state (and the previous "where you're at", to notice when you change your mind), to pick up existing threads instead of creating new ones, plus your permanent facts. Videos are analysed from the oldest to the newest.
+- For each video, 1 call: transcript, card, the subjects discussed (where you're at, to decide, leads, concluded or not), what the video says about you, its steps forward with their story and the links to earlier ones, and what does not fit the journal (To check). Gemini receives your subjects with their state (and the previous "where you're at", to notice when you change your mind), to pick up existing threads instead of creating new ones, plus your permanent facts. Videos are analysed from the oldest to the newest.
 - **Search memory**: when your journal no longer fits in one request (about 24,000 tokens of subjects, steps forward and what Carnet knows about you), each video gets your most recent subjects in full, the older ones close to what it says (found by meaning with vectors, and by the names in their titles) in full too, the titles of all the others, and up to 5 older videos close to it. The vectors are made by Gemini's embedding model (`gemini-embedding-001`, a separate quota: the day's calls do not change), in the background once the journal reaches 60 % of the limit, then for each new or changed item; they are kept in `search-memory.json`. With transcription by Gemini, a video then takes 2 calls: the transcript first, so that the search can read it, then the card. Until the vectors are ready, or if the search fails, Carnet sends the 80 most recent open subjects and 40 concluded ones, as before. Each video says how it was analysed ("Analysed with all your journal", or with search memory, with the list of what was found), and **Settings** shows the state of search memory, with **Build now** or **Build again**.
 - Summary: 1 call, with **Make the summary**, or automatically at most once a day when there are new videos (can be turned off).
 - A journal made with an earlier version of Carnet is organised into subjects automatically on first launch (1 call).
 
 ### Gemini: free key, quota and overloads
 
-One video = 1 call (transcription included; 2 with search memory and transcription by Gemini), correcting a video with a clarification = 1 call, a summary (of a period or a week) = 1 call, reorganising the subjects = 1 call, **Update** on the You page = 1 call, the look-back questions, **How far you’ve come** and **Look through my earlier videos** = 1 call each. The number of calls per day is set in **Settings** (20 by default) and resets at midnight California time (9:00 in Paris). When it is reached, videos wait for the reset. The automatic summary always keeps 3 calls in reserve.
+One video = 1 call (transcription included; 2 with search memory and transcription by Gemini), correcting a video with a clarification = 1 call, a summary (of a period or a week) = 1 call, reorganising the subjects = 1 call, **Update** on the You page = 1 call, the look-back questions, **How far you’ve come** and **Look through my earlier videos** = 1 call each, **Find where it applies** = 1 call, writing stories = 1 call for up to 6 videos, each exchange of the chat = 1 call. The number of calls per day is set in **Settings** (20 by default) and resets at midnight California time (9:00 in Paris). When it is reached, videos wait for the reset. The automatic summary always keeps 3 calls in reserve.
 
 **Free or paid key**: when you save the key, Carnet sends one tiny request to a model that the free tier does not offer: a free key gets "limit: 0" back (nothing is charged), a paid key a one-word answer. Gemini errors that mention the free tier also mark the key as free. **Settings** shows the result, with a **Check** button.
 
@@ -140,6 +173,8 @@ One video = 1 call (transcription included; 2 with search memory and transcripti
 - `Journal videos/`: the videos, named `DD-MM-YY HHhMM Title.mp4` (for example `27-10-26 08h41 Weekly review.mp4`). Journals started with an earlier version keep their `Vidéos du journal/` folder. When added, a video takes the title of the edit; after the analysis, it is renamed with the title Gemini found. If the video is playing, the renaming happens as soon as it is free.
 - `Transcripts/`: the full text of each video.
 - `Journal instructions.md`: what Gemini must do (tone, card, subjects, about you, strengths and weaknesses, progress, look-back, how far you’ve come, reorganisation, summaries). When Carnet adds new sections and you edited the file, they are added at the end of your version. You can edit it; **Analyse again** applies new instructions to a video. If you never edited it, it is updated automatically with new versions of Carnet.
+- `chat.json`: the conversation of the chat, with what is needed to undo its last 30 requests.
+- `Backups/Restore points/`: a full copy of the journal before each chat request that changes it (compressed, the last 30).
 - `search-memory.json`: the vectors of search memory (an index only: the text stays in `journal.json`). If it is deleted or damaged, Carnet makes it again.
 - `journal.json`: the app's data. At every save, the previous version is kept in `journal.json.bak`, and one copy a day goes to `Backups/` (the last 14 days).
   - If `journal.json` is damaged (power cut during a write, incomplete sync), Carnet puts it aside (`journal.json.damaged-…`) and starts again from the last healthy copy, with a message.
@@ -268,8 +303,12 @@ The date on the clips and the progress reel need the drawtext filter of FFmpeg. 
 - `src/preload.js`: bridge between the interface and the system
 - `src/whisper.js`: installing and running whisper.cpp (downloaded on Windows, included or from Homebrew on a Mac)
 - `src/gemini.js`: requests to Gemini, embeddings for search memory, error types, free or paid key, daily call counter
-- `src/journal.js`: journal data (videos, subjects, summaries, profile, progress, look-backs, clarifications, permanent facts, checks), requests sent to Gemini (and what they contain when search memory is used), Markdown files
+- `src/journal.js`: journal data (videos, subjects, summaries, profile, progress and the stories of the steps, look-backs, clarifications, permanent facts, checks, search), requests sent to Gemini (and what they contain when search memory is used), Markdown files
 - `src/memory.js`: search memory (vectors kept in `search-memory.json`, what changed, similarity)
+- `src/tools.js`: the actions of the chat, described as MCP tools (name, description, input schema, annotations)
+- `src/chat.js`: the chat (Gemini function calling, the person's OK, limits, conversation in `chat.json`)
+- `src/changes.js`: what a request changed (to undo it, object by object) and restore points
+- `src/renderer/chat-ui.js`: the chat panel
 - `src/instructions-journal.md`: default instructions, copied into the journal folder
 - `src/i18n/`: languages (`index.js` and one dictionary per language)
 - `src/renderer/journal-ui.js`: journal screen (before you talk, you, progress, look back, how far you’ve come, weeks, subjects, videos) and the notes of the recording
