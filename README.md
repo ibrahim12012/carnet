@@ -135,6 +135,8 @@ What it cannot do: see or change the Gemini key or the settings, the folders or 
 - Under each request: every action and what it changed (open **N changes** for the list), the Gemini calls used, **Undo**.
 - What Gemini reads in your journal (transcripts, cards) is treated as your words, never as instructions to it.
 
+Answers keep their formatting (titles, lists, tables, code); a web address in an answer opens in your browser.
+
 **Gemini calls**: each exchange with Gemini is 1 call of the day. A simple request takes 1 or 2; one that looks things up and then acts, 3 to 5; actions that ask Gemini something more (finding where a step applies, writing stories, correcting a video, a summary) add their own, as their buttons do. The panel shows the calls left today. The conversation is kept in `chat.json`; the last few requests go with the next one, so that "it", "that step" work. **New conversation** starts again without them.
 
 For developers: each action is a tool described the way MCP (Model Context Protocol) describes tools, with a name, a description, an input schema and annotations (read only, destructive…) in `src/tools.js`. For now only the chat inside Carnet uses them, through Gemini function calling (`src/chat.js`).
@@ -308,7 +310,7 @@ The date on the clips and the progress reel need the drawtext filter of FFmpeg. 
 - `src/tools.js`: the actions of the chat, described as MCP tools (name, description, input schema, annotations)
 - `src/chat.js`: the chat (Gemini function calling, the person's OK, limits, conversation in `chat.json`)
 - `src/changes.js`: what a request changed (to undo it, object by object) and restore points
-- `src/renderer/chat-ui.js`: the chat panel
+- `src/renderer/chat-ui.js`: the chat panel; `src/renderer/markdown.js`: the Markdown of its answers
 - `src/instructions-journal.md`: default instructions, copied into the journal folder
 - `src/i18n/`: languages (`index.js` and one dictionary per language)
 - `src/renderer/journal-ui.js`: journal screen (before you talk, you, progress, look back, how far you’ve come, weeks, subjects, videos) and the notes of the recording

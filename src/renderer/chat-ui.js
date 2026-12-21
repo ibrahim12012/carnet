@@ -52,25 +52,14 @@
     if (p) return { go: { type: 'you' }, text: p.text };
     return null;
   }
-  // Paragraphs, lists, bold, and the links of the items.
-  function fmt(text) {
-    const inline = (s) => esc(s).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\[([a-z][a-z0-9]+)\]/gi, (m, id) => {
-      const r = ref(id);
-      if (r) return `<span class="chat-ref" data-go="${esc(JSON.stringify(r.go))}" title="${esc(r.text)}">${esc(short(r.text))}</span>`;
-      // An id of Carnet that is no longer in the journal (deleted, undone, restore point).
-      return /^[a-z][a-z0-9]{7,}$/i.test(id) ? `<span class="chat-ref gone">${esc(t('no longer in the journal'))}</span>` : m;
-    });
-    const out = [];
-    let items = null;
-    for (const line of String(text || '').split('\n')) {
-      const m = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
-      if (m) { (items = items || []).push(`<li>${inline(m[1])}</li>`); continue; }
-      if (items) { out.push(`<ul>${items.join('')}</ul>`); items = null; }
-      if (line.trim()) out.push(`<p>${inline(line)}</p>`);
-    }
-    if (items) out.push(`<ul>${items.join('')}</ul>`);
-    return out.join('');
+  function refHtml(id) {
+    const r = ref(id);
+    if (r) return `<span class="chat-ref" data-go="${esc(JSON.stringify(r.go))}" title="${esc(r.text)}">${esc(short(r.text))}</span>`;
+    // An id of Carnet that is no longer in the journal (deleted, undone, restore point).
+    return /^[a-z][a-z0-9]{7,}$/i.test(id) ? `<span class="chat-ref gone">${esc(t('no longer in the journal'))}</span>` : null;
   }
+  // Gemini writes in Markdown (markdown.js): titles, lists, bold, tables, code… and the items it names as links.
+  const fmt = (text) => window.carnetMarkdown(text, { refs: refHtml });
 
   // ---------- A request ----------
   const ICON = { done: '✓', running: '…', ask: '?', declined: '✕', error: '!', stopped: '■' };
@@ -107,10 +96,10 @@
     else if (r.nChanges && r.tooOld) undo = `<span class="muted">${t('Too old to undo: use a restore point')}</span>`;
     return `${sep}<div class="cq${running ? ' running' : ''}" data-req="${r.id}">
       <div class="cq-user">${esc(r.text)}</div>
-      ${(r.notes || []).map((n) => `<div class="cq-note">${fmt(n)}</div>`).join('')}
+      ${(r.notes || []).map((n) => `<div class="cq-note md">${fmt(n)}</div>`).join('')}
       ${(r.steps || []).length ? `<div class="cq-steps">${r.steps.map(stepHtml).join('')}</div>` : ''}
       ${running && (r.thinking || !(r.steps || []).length) ? `<div class="cq-step running"><span class="cq-icon">…</span><div class="cq-say">${t('Gemini is thinking')}</div></div>` : ''}
-      ${r.reply ? `<div class="cq-reply">${fmt(r.reply)}</div>` : ''}
+      ${r.reply ? `<div class="cq-reply md">${fmt(r.reply)}</div>` : ''}
       ${r.error ? `<div class="cq-err">${esc(r.error)}</div>` : ''}
       ${running ? '' : `<div class="cq-foot"><span>${esc(foot.join(' · '))}</span><div class="spacer"></div>${undo}</div>`}
     </div>`;
@@ -134,7 +123,8 @@
     toBottom = false;
     log.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = () => approve(b.closest('[data-step]').dataset.step, b.dataset.ok === '1')));
     log.querySelectorAll('[data-undo]').forEach((b) => (b.onclick = () => undo(b.dataset.undo)));
-    log.querySelectorAll('.chat-ref').forEach((x) => (x.onclick = () => { try { J().go(JSON.parse(x.dataset.go)); } catch (_) {} }));
+    log.querySelectorAll('.chat-ref[data-go]').forEach((x) => (x.onclick = () => { try { J().go(JSON.parse(x.dataset.go)); } catch (_) {} }));
+    log.querySelectorAll('.md-link[data-url]').forEach((x) => (x.onclick = () => window.api.openLink(x.dataset.url)));
     log.querySelectorAll('.chat-ex').forEach((b) => (b.onclick = () => { $('chatInput').value = b.textContent; $('chatInput').focus(); }));
     log.querySelectorAll('details[data-key]').forEach((d) => (d.ontoggle = () => { if (d.open) opened.add(d.dataset.key); else opened.delete(d.dataset.key); }));
     const running = !!C.running;

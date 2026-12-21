@@ -1950,6 +1950,8 @@ ipcMain.handle('chat-undo', (_e, { id } = {}) => ({ result: chatEngine.undo(id),
 ipcMain.handle('chat-points', () => chatEngine.points());
 ipcMain.handle('chat-restore', (_e, { id } = {}) => ({ result: chatEngine.restore(id), state: chatEngine.state() }));
 ipcMain.handle('chat-new', () => { chatEngine.newConversation(); return chatEngine.state(); });
+// A web address in an answer of the chat: in the browser, never in the window of Carnet; http and https only.
+ipcMain.handle('open-link', (_e, url) => { const u = String(url || ''); return /^https?:\/\/[^\s]+$/i.test(u) ? shell.openExternal(u) : null; });
 
 // ---------- Daily reminder ----------
 // Optional: once a day at the chosen time, a notification with what there is to check (realizations, things left

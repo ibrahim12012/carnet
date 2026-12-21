@@ -84,6 +84,8 @@ contextBridge.exposeInMainWorld('api', {
   chatPoints: () => ipcRenderer.invoke('chat-points'),
   chatRestore: (o) => ipcRenderer.invoke('chat-restore', o),
   chatNew: () => ipcRenderer.invoke('chat-new'),
+  // A web address written by Gemini in the chat: opened in the browser (http and https only).
+  openLink: (url) => ipcRenderer.invoke('open-link', url),
   onChatUpdate: (cb) => ipcRenderer.on('chat-update', (_e, s) => cb(s)),
   onChatNav: (cb) => ipcRenderer.on('chat-nav', (_e, v) => cb(v)),
   journalOpen: (what) => ipcRenderer.invoke('journal-open', what),
