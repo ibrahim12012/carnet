@@ -41,6 +41,7 @@
           <button class="link-btn" id="btnJOpenInstr">Edit the instructions</button>
           <button class="link-btn" id="btnJRecs">Recordings</button>
           <button class="link-btn" id="btnJDataExport">Export all data</button>
+          <button class="link-btn" id="btnJKeys" title="F1">Keyboard shortcuts</button>
         </div>
       </aside>
       <main class="j-main" id="jMain"></main>
@@ -461,6 +462,24 @@
     </div>
   </div>
 
+  <!-- Find on the page (Ctrl+F) -->
+  <div class="find-bar hidden" id="findBar" role="search">
+    <input type="text" id="findInput" placeholder="Find on the page" spellcheck="false" autocomplete="off">
+    <span class="find-count" id="findCount"></span>
+    <button class="icon-btn" id="findPrev" title="Previous result">↑</button>
+    <button class="icon-btn" id="findNext" title="Next result">↓</button>
+    <button class="icon-btn" id="findClose" title="Close">×</button>
+  </div>
+
+  <!-- Keyboard shortcuts (F1 or ?) -->
+  <div class="modal hidden" id="keysModal">
+    <div class="dialog keys-dialog">
+      <div class="dialog-head"><h2>Keyboard shortcuts</h2></div>
+      <div class="keys-body" id="keysBody"></div>
+      <div class="dialog-foot"><div class="spacer"></div><button class="btn" id="btnKeysClose">Close</button></div>
+    </div>
+  </div>
+
   <div class="busy hidden" id="busy"><div class="busy-box" id="busyMsg">Loading…</div></div>
 
   <script src="../i18n/index.js"></script>
@@ -473,5 +492,7 @@
   <script src="journal-ui.js"></script>
   <script src="markdown.js"></script>
   <script src="chat-ui.js"></script>
+  <script src="find.js"></script>
+  <script src="shortcuts.js"></script>
 </body>
 </html>

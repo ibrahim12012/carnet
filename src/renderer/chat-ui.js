@@ -203,6 +203,16 @@
   let jsTimer = null;
   window.api.onJournalState(() => { if (!isOpen() || jsTimer) return; jsTimer = setTimeout(() => { jsTimer = null; render(); }, 1000); });
 
+  // Ctrl+J (shortcuts.js): opens the chat and goes to its field; a second time, closes it.
+  window.chatUI = {
+    isOpen,
+    toggle() {
+      if (!isOpen()) setOpen(true);
+      else if (document.activeElement !== $('chatInput') && !$('chatInput').disabled) $('chatInput').focus();
+      else setOpen(false);
+    },
+  };
+
   let wasOpen = false;
   try { wasOpen = localStorage.getItem('carnet.chatOpen') === '1'; } catch (_) {}
   if (wasOpen) setOpen(true); else refresh();

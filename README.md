@@ -184,6 +184,25 @@ One video = 1 call (transcription included; 2 with search memory and transcripti
 
 Folders named in French by earlier versions (`Transcriptions/`, `Sauvegardes/`, `Instructions du journal.md`) are renamed once.
 
+## Keyboard shortcuts
+
+**F1** (or **?**) shows the list in Carnet, also under **Keyboard shortcuts** at the bottom left of the journal. On a Mac, Ctrl is ⌘ and Alt is ⌥.
+
+Everywhere:
+- **Ctrl+F**: find on the page. Every place the words appear in what is on screen (the page, the chat, an open window) is highlighted, with the number of results; **Enter** and **Shift+Enter** (or **F3**, **Shift+F3**) go to the next and previous one. Accents, capitals and the kind of apostrophe do not count ("ete" finds "été"). When the page changes (a video analysed, the chat answering), the search is done again. **Esc** closes it. A word selected on the page is searched straight away.
+- **Ctrl+,**: Settings.
+- **Ctrl++**, **Ctrl+-**, **Ctrl+0**: zoom in, zoom out, normal size.
+
+Journal:
+- **Ctrl+K** (or **/**): search the journal.
+- **Ctrl+J**: opens the chat and goes to its field; a second time, closes it.
+- **Alt+←**, **Alt+→** (⌘[ and ⌘] on a Mac), or the side buttons of the mouse: previous page, next page, scrolled where you left it. A video comes back without playing.
+- **Ctrl+1** to **Ctrl+6**: Before you talk, You, Progress, Weeks, Permanent facts, All subjects.
+- **N**: new entry. In the chat, **Enter** sends and **Shift+Enter** goes to a new line.
+- On the page of a video: **Space** play/pause, **←** and **→** 1 second, with **Shift** 5 seconds.
+
+The editor's keys are listed under **Editor** below. Ctrl+R does not reload the window: it is just above Ctrl+F, and a reload would close the video open in the editor and cut a recording.
+
 ## Editor
 
 Reached from **New entry**, **Open in the editor**, or by opening a video (right click > Open with > Carnet). **← Journal** goes back to the journal.
@@ -311,6 +330,7 @@ The date on the clips and the progress reel need the drawtext filter of FFmpeg. 
 - `src/chat.js`: the chat (Gemini function calling, the person's OK, limits, conversation in `chat.json`)
 - `src/changes.js`: what a request changed (to undo it, object by object) and restore points
 - `src/renderer/chat-ui.js`: the chat panel; `src/renderer/markdown.js`: the Markdown of its answers
+- `src/renderer/find.js`: find on the page (Ctrl+F); `src/renderer/shortcuts.js`: the keyboard shortcuts and their list
 - `src/instructions-journal.md`: default instructions, copied into the journal folder
 - `src/i18n/`: languages (`index.js` and one dictionary per language)
 - `src/renderer/journal-ui.js`: journal screen (before you talk, you, progress, look back, how far you’ve come, weeks, subjects, videos) and the notes of the recording

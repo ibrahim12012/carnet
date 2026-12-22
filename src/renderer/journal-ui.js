@@ -1762,7 +1762,54 @@
   new MutationObserver(() => {
     if (render.deferred && $('modal').classList.contains('hidden')) { render.deferred = false; render.lastKey = null; render(); }
   }).observe($('modal'), { attributes: true, attributeFilter: ['class'] });
-  function go(v) { if (v.type !== 'progress') pgDraft = null; pgEditing = null; view = v; if (v.type !== 'search') $('jSearch').value = ''; render.lastKey = null; render(); main().scrollTop = 0; }
+  // History of the pages, for Back and Forward (Alt+← Alt+→, ⌘[ ⌘] on a Mac, the side buttons of the mouse): each page
+  // with where it was scrolled. A video comes back without playing again.
+  const navPast = [], navAhead = [];
+  // The same page: same kind and same item (the moment of a video and the way back do not count).
+  const viewKey = (v) => JSON.stringify(Object.keys(v).filter((k) => k !== 't' && k !== 'back' && v[k] !== undefined && v[k] !== null).sort().map((k) => [k, v[k]]));
+  const sameView = (a, b) => !!a && !!b && viewKey(a) === viewKey(b);
+  // A video, a subject or a step removed since is skipped.
+  const stillThere = (v) => (v.type === 'entry' ? !!entryById(v.id) : v.type === 'sujet' ? !!sub(v.id) : v.type === 'step' ? !!itemById(v.id) : true);
+  const here = () => ({ v: { ...view, t: undefined }, y: main().scrollTop });
+  function rememberPage() {
+    if (!stillThere(view)) return;
+    if (navPast.length && sameView(navPast[navPast.length - 1].v, view)) navPast.pop();
+    navPast.push(here());
+    if (navPast.length > 60) navPast.shift();
+    navAhead.length = 0;
+  }
+  let going = false;
+  function go(v, from) {
+    // A page that sends elsewhere while it is drawn (its video was removed) is not kept in the history.
+    if (!from && !going && !sameView(view, v)) rememberPage();
+    if (v.type !== 'progress') pgDraft = null;
+    pgEditing = null;
+    view = v;
+    $('jSearch').value = v.type === 'search' ? v.q || '' : '';
+    render.lastKey = null;
+    const was = going;
+    going = true;
+    try { render(); } finally { going = was; }
+    if (view !== v) return;
+    main().scrollTop = from ? from.y || 0 : 0;
+    // Back on the page of a video: the video takes its height once its size is known, which moves what is under
+    // it. The page is put back where it was then.
+    const vid = from && $('entryVideo');
+    if (vid && vid.readyState < 1) {
+      const shown = view, at = Date.now();
+      vid.addEventListener('loadedmetadata', () => { if (view === shown && Date.now() - at < 3000) main().scrollTop = from.y || 0; }, { once: true });
+    }
+  }
+  function moveInHistory(from, to) {
+    while (from.length && !stillThere(from[from.length - 1].v)) from.pop();
+    if (!from.length) return false;
+    const p = from.pop();
+    to.push(here());
+    go(p.v, p);
+    return true;
+  }
+  const back = () => moveInHistory(navPast, navAhead);
+  const forward = () => moveInHistory(navAhead, navPast);
 
   async function update() { S = await window.api.journalState(); render(); }
   const cleanErr = (err) => String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -1789,6 +1836,7 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       const q = $('jSearch').value.trim();
+      if (q.length >= 2 && view.type !== 'search') rememberPage(); // Back leaves the search for the page before it
       view = q.length >= 2 ? { type: 'search', q } : { type: 'prep' };
       render();
     }, 200);
@@ -2053,6 +2101,10 @@
     },
     state: () => S,
     page: () => ({ type: view.type, id: view.id || null }),
+    // Shortcuts (shortcuts.js).
+    back: () => (!$('journalScreen').classList.contains('hidden') ? back() : false),
+    forward: () => (!$('journalScreen').classList.contains('hidden') ? forward() : false),
+    openSettings: (sec) => openSettings(sec),
     // Notes panel of the recording (app.js).
     setupNotes,
     notesChoice: () => (notesChoice && (sub(notesChoice) || isLb(notesChoice)) ? notesChoice : null),

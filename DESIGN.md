@@ -33,6 +33,10 @@ Chat: a 400 px panel on the right of the journal screen (340 px under 1200 px), 
 
 Gemini's answers in the chat are Markdown: titles in white (15, 14 and 13 px; the fourth level as a small uppercase grey label), bold in white, lists with grey markers, code on Panel 2 with a border (blocks on the background colour, monospace), quotes with a 2 px grey border on the left, tables with borders and a Panel 2 header row, web addresses underlined in the accent.
 
+Find on the page (Ctrl+F): a bar under the top bar on the right (left of the chat when it is open), Panel 2 background with a border: the field (220 px), the count in secondary grey ("3 of 12"), ↑ ↓ × as small icon buttons. The field border turns light red when nothing is found. Results are highlighted in the chapter yellow at 32 %, the current one in full chapter yellow with dark text; the page itself is not changed.
+
+Keyboard shortcuts list (F1): a window in two columns, one group per screen with a small uppercase grey title, one line per shortcut (the action on the left, a note under it in small grey when needed, the keys on the right, going to a second line when they are many). The pages of the journal in a small grid of two columns, the keys first. Keys as small boxes on Panel 2 with a border, thicker at the bottom; "or" and "/" between them in secondary grey. The key names are the ones written on the keyboard of the language (Maj, Entrée, Échap in French), the symbols on a Mac (⌘ ⌥ ⇧).
+
 All subjects timeline: the page is wider (1240 px). A subject's line is 3 px, blue grey (`#5d7086`) while open, the accent at 50 % once concluded, dotted up to today while open. A dot per video in grey blue (`#8b9bb0`), 7 to 13 px depending on how many ideas of the subject the video has; yellow when where you stand changed; a white ring for the first time; an accent square when concluded (a hollow one when reopened).
 
 ## Type

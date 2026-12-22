@@ -152,6 +152,12 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Ctrl+R (reload, in the default menu on Windows) is just above Ctrl+F: a reload would close the video open in the
+  // editor and cut a recording. Not used.
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    if ((String(input.key || '').toLowerCase() === 'r' && (input.control || input.meta) && !input.alt) || input.key === 'F5') e.preventDefault();
+  });
   // Window closed while Carnet stays in the notification area (daily reminder): a recording in progress is closed
   // the same way as when Carnet quits, so that it is kept on the disk and offered back.
   win.on('closed', () => {

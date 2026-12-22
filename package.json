@@ -1,7 +1,7 @@
 {
   "name": "carnet",
   "productName": "Carnet",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Video journal that works as a second brain: talk to the camera, Carnet transcribes, follows your subjects from one video to the next and keeps what you say about yourself.",
   "main": "src/main.js",
   "scripts": {
